@@ -34,6 +34,8 @@ For reproducible builds, replace `dist` with a specific commit. You can also dow
 [distribution branch](https://github.com/tanguylegazon/custom-css/tree/dist) and serve it locally.
 Keep `LICENSE` and `THIRD-PARTY-LICENSES.md` with redistributed files.
 
+## Usage
+
 Native elements receive their default appearance automatically. Combine classes for tone, variant, size and shape:
 
 ```html
@@ -73,7 +75,6 @@ node --check catalog.js
 ```
 
 The distribution workflow builds the minified stylesheet and catalogue on the `dist` branch.
-The hosted catalogue uses a reviewed distribution commit through the Portfolio submodule.
 
 ## License
 
