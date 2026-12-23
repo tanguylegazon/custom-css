@@ -345,6 +345,7 @@ To use this custom CSS in your project, you can either:
    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/tanguylegazon/custom-css@dist/custom.min.css">
    ```
 2. Download `custom.min.css` from the `dist` branch and include it in your project.
+   Keep `LICENSE` and `THIRD-PARTY-LICENSES.md` with the stylesheet when redistributing it.
    ```html
    <link rel="stylesheet" href="relative/path/to/custom.min.css">
    ```
@@ -362,4 +363,6 @@ update the hosted catalogue; update the submodule reference in Portfolio to publ
 
 ## License
 
-This project is licensed under the terms of the MIT License. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+
+Third-party materials are subject to their respective licenses. See [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) for details.
