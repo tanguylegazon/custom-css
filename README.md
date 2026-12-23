@@ -5,6 +5,14 @@
 A CSS foundation for polished web interfaces, with thoughtful defaults for native HTML elements, a cohesive color
 system and flexible controls that fit alongside your own styles.
 
+<a href="https://tanguy-bonandrini.fr/custom-css/">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://tanguylegazon.github.io/assets/custom-css/readme/preview-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://tanguylegazon.github.io/assets/custom-css/readme/preview-light.png">
+  <img alt="Custom CSS component catalogue and responsive demo in light and dark themes" src="https://tanguylegazon.github.io/assets/custom-css/readme/preview-light.png">
+</picture>
+</a>
+
 [Explore the component catalogue](https://tanguy-bonandrini.fr/custom-css/)
 
 ## Features
