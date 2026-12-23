@@ -1,6 +1,12 @@
 /*!
  * This material is licensed under the terms of the MIT License.
+ * Copyright (c) 2024 Tanguy Bonandrini
  * A copy of the license is available at https://github.com/tanguylegazon/custom-css/blob/main/LICENSE.
+ *
+ * The bundled stylesheet includes the arrow-up-tray icon from Heroicons v2.2.0.
+ * Copyright (c) Tailwind Labs, Inc.
+ * Licensed under MIT: https://github.com/tailwindlabs/heroicons/blob/v2.2.0/LICENSE.
+ * See THIRD-PARTY-LICENSES.md for details.
  */
 
 @layer reset, theme, base, components, variants, utilities;
