@@ -13,8 +13,6 @@ system and flexible controls that fit alongside your own styles.
 </picture>
 </a>
 
-[Explore the component catalogue](https://tanguy-bonandrini.fr/custom-css/)
-
 ## Features
 
 - Coordinated light and dark themes with six semantic color tones.
