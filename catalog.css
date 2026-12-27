@@ -243,6 +243,10 @@ main {
     margin: -.5rem 0 0;
 }
 
+.callout-examples {
+    margin-block-start: 2rem;
+}
+
 .spec-field {
     display: grid;
     gap: .5rem;
