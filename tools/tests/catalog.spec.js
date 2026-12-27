@@ -557,10 +557,11 @@ test("native tables scroll only within their available container", async ({page}
         contentType: "image/png",
     });
 
-    await wide.evaluate(element => {
-        element.dir = "rtl";
-        element.scrollLeft = 0;
-    });
+    // Resolve the new layout direction before setting the logical start.
+    await wide.evaluate(element => { element.dir = "rtl"; });
+    await expect(wide).toHaveCSS("direction", "rtl");
+    await wide.evaluate(element => element.scrollTo({left: 0, behavior: "instant"}));
+    await expect.poll(() => wide.evaluate(element => element.scrollLeft)).toBe(0);
     await expectEdges(wide, "0", "1");
     await page.keyboard.press("ArrowLeft");
     await expect.poll(() => wide.evaluate(element => Math.abs(element.scrollLeft))).toBeGreaterThan(0);
