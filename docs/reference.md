@@ -18,8 +18,22 @@ For installation and the live catalogue, see the [README](../README.md).
 
 The source files are concatenated and minified by GitHub Actions. The generated distribution files are published on the
 `dist` branch, alongside the catalogue's `index.html`, `catalog.css`, `catalog.js`, and license.
-Node packages are development-only and generate or verify the palette. The workflow pins its minifier separately.
+Node packages are development-only and generate or verify the palette, minify the stylesheet and build the catalogue.
 The published stylesheet has no runtime dependency, and `node_modules` remains ignored.
+
+The locked tools build into a new output directory using `npm --prefix tools run build -- <directory>`.
+Pull requests validate the distribution with read-only permissions. On main, the workflow transfers an exact,
+verified build artifact to a separate publication job. Existing `dist` URLs are preserved; identical builds
+do not create a commit. Successful legacy builds purge the CDN, including no-op builds to recover a prior
+interrupted purge. New distribution commits retain the previous distribution history.
+
+### Versioned distribution
+
+A stable SemVer tag (`v1.2.3`, for example) at the reviewed main commit prepares a GitHub Release draft.
+The draft contains the minified stylesheet, its notices, a complete catalogue archive and SHA-256 checksums.
+Before publishing the draft, enable immutable releases in the repository settings and verify the tag and assets.
+Once published, use the exact release version when downloading or updating a locally hosted copy.
+The existing unversioned `dist` branch remains available for compatibility.
 
 ## Cascade layers
 
