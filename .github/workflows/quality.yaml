@@ -23,6 +23,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -46,7 +47,14 @@ jobs:
         working-directory: tools
         run: npm exec -- playwright install --with-deps --only-shell chromium firefox webkit
 
+      - name: Prepare exact table baseline for RTL diagnosis
+        run: |
+          mkdir .baseline-probe
+          git archive d74ecec52bb5b33c84696d94977ed4a729daa458 | tar -xf - -C .baseline-probe
+
       - name: Test the catalogue
+        env:
+          RTL_BASELINE: '1'
         run: npm --prefix tools run test:browser
 
       - name: Upload browser report
