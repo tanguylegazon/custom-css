@@ -239,8 +239,9 @@ can use the wrapper without additional focus or ARIA attributes.
 
 If the data needs wider columns, set `--table-scroll-min-width` on its wrapper in the site's stylesheet.
 The default does not impose a minimum width, prevent wrapping or hide native scrollbars.
-A subtle edge shade appears only where additional content is available; forced colors fall back to native scrolling.
-Set `--table-scroll-background` to the surrounding surface token if the table is embedded on a different surface.
+Where scroll-state queries are supported, a subtle foreground fade appears only at edges with offscreen content.
+Other browsers and forced colors retain plain native scrolling.
+Set `--table-scroll-background` to the surrounding opaque surface if it differs from `--color-bg`.
 See
 [WCAG 2.2 reflow guidance](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) for data tables.
 
