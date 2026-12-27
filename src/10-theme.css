@@ -20,7 +20,7 @@
         --font-size-h1: clamp(2.5rem, 1.5rem + 3vw, 5rem);
         --font-size-h2: clamp(1.875rem, 1.4rem + 1.6vw, 3rem);
         --font-size-h3: clamp(1.25rem, 1.1rem + .6vw, 1.75rem);
-        --line-height-body: 1.6;
+        --line-height-body: 1.5;
         --line-height-heading: 1.08;
 
         /* Layout and shape */
