@@ -186,6 +186,25 @@ Disabled controls use the native `disabled` attribute.
 <button class="soft info" disabled>Unavailable</button>
 ```
 
+## Callouts
+
+Use `.callout` for contextual information, guidance, or status messages. Apply `.note`, `.info`,
+`.warning`, `.danger` or `.success` for a semantic tone. Without a tone class, the callout inherits
+the surrounding tone (neutral by default). Existing size and rounding utilities also apply.
+
+```html
+<aside class="callout info">
+    <h3>Information</h3>
+    <p>Changes are visible to everyone with access to this project.</p>
+    <p><a href="/sharing/">Review sharing settings.</a></p>
+</aside>
+```
+
+A heading is optional; ordinary text and paragraphs work without additional classes. Use an
+appropriate HTML element for the surrounding content, such as a `div` or an `aside` for
+complementary information. Convey the meaning in the text, not color alone. Callouts do not imply
+a live region or alert role; add those semantics separately only if the message warrants them.
+
 ## Footer
 
 Use `<footer>` for a distinct surface, quiet separator, supporting text and wrapping horizontal content.
