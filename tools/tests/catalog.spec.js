@@ -35,26 +35,27 @@ test.afterEach(async ({page}) => {
     expect(diagnostics.get(page)).toEqual({unexpected: [], errors: [], failed: []});
 });
 
+// Compare settled colors to the specific palette tokens. A browser may
+// serialize an interpolating color differently even before a visible change.
+const expectedBackground = (page, scheme) => page.locator("body").evaluate((element, theme) => {
+    const probe = document.createElement("span");
+    probe.hidden = true;
+    probe.style.backgroundColor = `var(--palette-${theme}-neutral-1)`;
+    probe.style.transitionProperty = "none";
+    element.append(probe);
+    const color = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return color;
+}, scheme);
+
 test("loads local styles and switches themes without losing the selection", async ({page, colorScheme}, testInfo) => {
     const root = page.locator("html");
     const themeSwitch = page.locator(".theme-switch");
     const body = page.locator("body");
     const background = () => body.evaluate(element => getComputedStyle(element).backgroundColor);
-    // Compare settled colors to the specific palette tokens. A browser may
-    // serialize an interpolating color differently even before a visible change.
-    const expectedBackground = scheme => body.evaluate((element, theme) => {
-        const probe = document.createElement("span");
-        probe.hidden = true;
-        probe.style.backgroundColor = `var(--palette-${theme}-neutral-1)`;
-        probe.style.transitionProperty = "none";
-        element.append(probe);
-        const color = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return color;
-    }, scheme);
     const opposite = colorScheme === "dark" ? "light" : "dark";
-    const automatic = await expectedBackground(colorScheme);
-    const explicit = await expectedBackground(opposite);
+    const automatic = await expectedBackground(page, colorScheme);
+    const explicit = await expectedBackground(page, opposite);
     expect(explicit).not.toBe(automatic);
 
     expect(await page.evaluate(() => [...document.querySelectorAll('link[rel="stylesheet"]')]
@@ -98,6 +99,47 @@ test("loads local styles and switches themes without losing the selection", asyn
     await expect(root).not.toHaveAttribute("data-theme", /./);
     await expect(themeSwitch).toHaveAttribute("data-selected", "auto");
     await expect.poll(background).toBe(automatic);
+});
+
+test("automatic theme follows the system while explicit and cross-tab choices remain consistent", async ({page, context, baseURL, colorScheme}) => {
+    const themeSwitch = page.locator(".theme-switch");
+    const summary = themeSwitch.locator("summary");
+    const opposite = colorScheme === "dark" ? "light" : "dark";
+    const originalColor = await expectedBackground(page, colorScheme);
+    const oppositeColor = await expectedBackground(page, opposite);
+    const background = () => page.locator("body").evaluate(element => getComputedStyle(element).backgroundColor);
+
+    await page.emulateMedia({colorScheme: opposite});
+    await expect.poll(background).toBe(oppositeColor);
+    await expect(themeSwitch).toHaveAttribute("data-selected", "auto");
+
+    // A real second tab changes and clears the preference, triggering native storage events.
+    const other = await context.newPage();
+    try {
+        await other.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
+        await other.goto("/catalog.html");
+        await other.evaluate(theme => localStorage.setItem("catalog-theme", theme), colorScheme);
+        await expect(themeSwitch).toHaveAttribute("data-selected", colorScheme);
+        await expect.poll(background).toBe(originalColor);
+        await page.emulateMedia({colorScheme});
+        await page.emulateMedia({colorScheme: opposite});
+        await expect.poll(background).toBe(originalColor);
+        await other.evaluate(() => localStorage.removeItem("catalog-theme"));
+        await expect(themeSwitch).toHaveAttribute("data-selected", "auto");
+        await expect.poll(background).toBe(oppositeColor);
+    } finally {
+        await other.close();
+    }
+
+    await summary.click();
+    await expect(themeSwitch).toHaveJSProperty("open", true);
+    await themeSwitch.locator("[data-theme-value=light]").focus();
+    await page.keyboard.press("Escape");
+    await expect(themeSwitch).toHaveJSProperty("open", false);
+    await expect(summary).toBeFocused();
+    await summary.click();
+    await page.getByRole("heading", {level: 1}).click();
+    await expect(themeSwitch).toHaveJSProperty("open", false);
 });
 
 test("native selection, validation and quantity controls keep their semantics", async ({page}) => {
