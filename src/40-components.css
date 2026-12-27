@@ -74,6 +74,18 @@
         }
     }
 
+    .table-scroll {
+        min-inline-size: 0;
+        max-inline-size: 100%;
+        overflow-x: auto;
+        margin-block-end: var(--space-flow);
+    }
+
+    .table-scroll > table {
+        min-inline-size: var(--table-scroll-min-width, 0);
+        margin-block-end: 0;
+    }
+
     .stepper {
         --stepper-radius: var(--radius-control);
         --stepper-input-width: 4ch;
