@@ -1,0 +1,184 @@
+import {test, expect} from "@playwright/test";
+
+// These two pinned demo-only resources are deliberately unavailable in this
+// suite: test the catalogue and its native controls without CDN variability.
+const demoCDN = new Set([
+    "https://cdn.jsdelivr.net/gh/tanguylegazon/microtip@6afbe282843a7f7c9fb1cab95eb0e70a5ad18664/tooltip.min.css",
+    "https://cdn.jsdelivr.net/gh/tanguylegazon/microtip@6afbe282843a7f7c9fb1cab95eb0e70a5ad18664/tooltip.min.js",
+]);
+
+const diagnostics = new WeakMap();
+
+test.beforeEach(async ({page, baseURL}) => {
+    const unexpected = [];
+    const errors = [];
+    const failed = [];
+    diagnostics.set(page, {unexpected, errors, failed});
+
+    page.on("pageerror", error => errors.push(error.message));
+    page.on("response", response => {
+        if (new URL(response.url()).origin === baseURL && response.status() >= 400) {
+            failed.push(`${response.status()} ${response.url()}`);
+        }
+    });
+    await page.route("**/*", route => {
+        const url = new URL(route.request().url());
+        if (url.origin === baseURL) return route.continue();
+        if (!demoCDN.has(url.href)) unexpected.push(url.href);
+        return route.abort();
+    });
+
+    await page.goto("/catalog.html");
+});
+
+test.afterEach(async ({page}) => {
+    expect(diagnostics.get(page)).toEqual({unexpected: [], errors: [], failed: []});
+});
+
+test("loads local styles and switches themes without losing the selection", async ({page, colorScheme}, testInfo) => {
+    const root = page.locator("html");
+    const themeSwitch = page.locator(".theme-switch");
+    const body = page.locator("body");
+    const background = () => body.evaluate(element => getComputedStyle(element).backgroundColor);
+
+    expect(await page.evaluate(() => [...document.querySelectorAll('link[rel="stylesheet"]')]
+        .filter(link => new URL(link.href).origin === location.origin)
+        .every(link => link.sheet !== null))).toBe(true);
+    await expect(themeSwitch).toHaveAttribute("data-selected", "auto");
+    await expect(page.locator(".theme-switch-button[data-theme-value=auto]")).toHaveAttribute("aria-pressed", "true");
+    const automatic = await background();
+    await testInfo.attach("catalogue", {
+        body: await page.screenshot({fullPage: true, animations: "disabled"}),
+        contentType: "image/png",
+    });
+    const timings = await page.evaluate(() => {
+        const navigation = performance.getEntriesByType("navigation")[0];
+        return {
+            domContentLoadedMs: navigation.domContentLoadedEventEnd,
+            loadMs: navigation.loadEventEnd,
+            localResources: performance.getEntriesByType("resource")
+                .filter(resource => new URL(resource.name).origin === location.origin)
+                .map(resource => ({path: new URL(resource.name).pathname, decodedBodySize: resource.decodedBodySize})),
+        };
+    });
+    await testInfo.attach("local-load-observation", {
+        body: JSON.stringify(timings, null, 2),
+        contentType: "application/json",
+    });
+
+    const opposite = colorScheme === "dark" ? "light" : "dark";
+    await themeSwitch.locator("summary").click();
+    await themeSwitch.locator(`[data-theme-value="${opposite}"]`).click();
+    await expect(root).toHaveAttribute("data-theme", opposite);
+    await expect(themeSwitch).toHaveAttribute("data-selected", opposite);
+    await expect.poll(background).not.toBe(automatic);
+    const explicit = await background();
+    await page.reload();
+    await expect(root).toHaveAttribute("data-theme", opposite);
+    await expect.poll(background).toBe(explicit);
+
+    await themeSwitch.locator("summary").click();
+    await themeSwitch.locator("[data-theme-value=auto]").click();
+    await expect(root).not.toHaveAttribute("data-theme", /./);
+    await expect.poll(background).toBe(automatic);
+});
+
+test("native selection, validation and quantity controls keep their semantics", async ({page}) => {
+    const quantity = page.getByLabel("Small seats", {exact: true});
+    const increase = page.getByRole("button", {name: "Increase Small seats"});
+    const decrease = page.getByRole("button", {name: "Decrease Small seats"});
+    await expect(quantity).toHaveValue("3");
+    await increase.click();
+    await expect(quantity).toHaveValue("4");
+    await quantity.fill("12");
+    await increase.click();
+    await expect(quantity).toHaveValue("12");
+    await decrease.click();
+    await expect(quantity).toHaveValue("11");
+
+    const visibility = page.getByLabel("Small visibility");
+    await visibility.selectOption("Public");
+    await expect(visibility).toHaveValue("Public");
+
+    const notifications = page.locator("#notifications");
+    const email = page.locator("#notification-options").getByRole("checkbox", {name: "Email"});
+    const digest = page.locator("#notification-options").getByRole("checkbox", {name: "Digest"});
+    const reports = page.locator("#notification-options").getByRole("checkbox", {name: "Reports"});
+    await expect(notifications).toHaveJSProperty("indeterminate", true);
+    await notifications.check();
+    await expect(email).toBeChecked();
+    await expect(digest).toBeChecked();
+    await expect(reports).toBeDisabled();
+    await expect(reports).not.toBeChecked();
+    await digest.uncheck();
+    await expect(notifications).toHaveJSProperty("indeterminate", true);
+
+    const team = page.getByRole("radio", {name: "My team", exact: true});
+    await team.check();
+    await expect(team).toBeChecked();
+    await expect(page.getByRole("radio", {name: "Only me", exact: true})).not.toBeChecked();
+
+    const contact = page.locator('[aria-describedby="sample-error"]');
+    await expect(contact).toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator("#sample-error")).toBeVisible();
+    await contact.fill("demo@example.invalid");
+    await expect(contact).toHaveAttribute("aria-invalid", "false");
+    await expect(page.locator("#sample-error")).toBeHidden();
+});
+
+test("native dialog, popover and disclosure work under the stylesheet", async ({page}) => {
+    const panel = page.locator("#in-context");
+    await page.locator("#content-tone").selectOption("danger");
+    await expect(panel).toHaveClass(/(?:^|\s)danger(?:\s|$)/);
+
+    const form = page.locator(".scene-form");
+    const review = page.locator("#project-review");
+    await form.getByRole("button", {name: "Create project"}).click();
+    await expect(review).not.toHaveAttribute("open", "");
+    await form.locator('input[name="email"]').fill("demo@example.invalid");
+    await form.getByRole("button", {name: "Create project"}).click();
+    await expect(review).toBeVisible();
+    await expect(review).toHaveJSProperty("open", true);
+    await page.keyboard.press("Escape");
+    await expect(review).toBeHidden();
+
+    const sharing = page.locator("#sharing-help");
+    await page.getByRole("button", {name: "Sharing help"}).click();
+    await expect(sharing).toHaveJSProperty("open", true);
+    await sharing.getByRole("button", {name: "Got it"}).click();
+    await expect(sharing).toBeHidden();
+
+    const popover = page.locator("#review-schedule");
+    await page.getByRole("button", {name: "Review schedule"}).click();
+    await expect(popover).toBeVisible();
+    await expect(popover).toHaveCSS("position", "fixed");
+    await popover.getByRole("button", {name: "Close"}).click();
+    await expect(popover).toBeHidden();
+
+    const disclosure = page.getByText("Storage by collection", {exact: true});
+    await disclosure.click();
+    await expect(disclosure.locator("..")).toHaveJSProperty("open", true);
+    await expect(panel.locator("meter").first()).toBeVisible();
+    await expect(panel.locator("progress").first()).toHaveJSProperty("position", 0.6);
+    await expect(panel.locator("progress").last()).toHaveCSS("animation-name", "none");
+});
+
+test("narrow viewport keeps controls within the page", async ({page}, testInfo) => {
+    await page.setViewportSize({width: 390, height: 844});
+    const layout = () => page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        content: document.documentElement.scrollWidth,
+    }));
+    await expect.poll(async () => {
+        const {viewport, content} = await layout();
+        return content - viewport;
+    }).toBeLessThanOrEqual(1);
+    await expect(page.locator(".catalog-footer .theme-switch")).toBeVisible();
+    const field = page.getByLabel("Small workspace");
+    await field.fill("Mobile workspace");
+    await expect(field).toHaveValue("Mobile workspace");
+    await testInfo.attach("catalogue-mobile", {
+        body: await page.screenshot({fullPage: true, animations: "disabled"}),
+        contentType: "image/png",
+    });
+});
