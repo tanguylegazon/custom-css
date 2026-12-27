@@ -250,6 +250,7 @@
         font-weight: 600;
         line-height: 1.2;
         text-align: center;
+        overflow-wrap: anywhere;
         text-decoration: none;
         cursor: pointer;
         transition: color var(--duration-normal) var(--ease-standard),
@@ -281,10 +282,6 @@
                     background-color var(--duration-fast) var(--ease-functional),
                     border-color var(--duration-fast) var(--ease-functional),
                     box-shadow var(--duration-fast) var(--ease-functional);
-    }
-
-    :where(input:not([type]), input:is([type="text"], [type="email"], [type="password"], [type="search"], [type="tel"], [type="url"], [type="number"])) {
-        overflow: hidden;
     }
 
     textarea {
@@ -445,6 +442,9 @@
     }
 
     ::file-selector-button {
+        max-inline-size: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
         margin-inline-end: .75em;
         padding: 0 0 0 1.75em;
         border: 0;
@@ -494,6 +494,7 @@
 
     :where(summary) {
         display: flex;
+        overflow-wrap: anywhere;
         align-items: center;
         gap: .65em;
         list-style: none;

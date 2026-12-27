@@ -287,6 +287,8 @@
 
     .toc > a {
         display: flex;
+        min-inline-size: 0;
+        overflow-wrap: anywhere;
         align-items: center;
         gap: 1em;
         min-block-size: var(--control-height);

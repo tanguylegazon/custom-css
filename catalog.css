@@ -109,6 +109,11 @@ body {
     margin-block-end: 2rem;
 }
 
+.panel-head > * {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
 .panel-head h2 {
     font-size: clamp(1.5rem, 1.25rem + .8vw, 2rem);
     margin: .5rem 0 0;
@@ -348,6 +353,7 @@ body {
 
 .reading-card {
     display: flex;
+    overflow-wrap: anywhere;
     flex-direction: column;
     justify-content: center;
     min-block-size: 30rem;
@@ -428,6 +434,10 @@ body {
 
 .catalog-form :is(label, fieldset) {
     min-inline-size: 0;
+}
+
+.catalog-form label {
+    overflow-wrap: anywhere;
 }
 
 .catalog-form label:not(:has(> input.toggle)) {
