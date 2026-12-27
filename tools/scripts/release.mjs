@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -139,6 +139,8 @@ export async function publishSequence(adapter, candidate = null, {prepareOnly = 
         requireVersion(candidate.version);
         assert.match(candidate.source, sourcePattern);
         assert.ok(!step.previous || semver.gt(candidate.version, step.previous), "Candidate is not newer");
+        assert.equal(candidate.previous ?? null, step.previous, "Registry baseline changed after planning");
+        assert.equal(candidate.previousSource ?? null, state.published?.source ?? null, "Registry source changed after planning");
         await adapter.createDraft(candidate);
         state = await adapter.readState();
         step = releaseStep(state);
@@ -343,13 +345,14 @@ export async function waitForQuality(source,{api=ghJson,attempts=13,delayMs=1000
 }
 
 async function registryPlan(source) {
+    assert.match(source,sourcePattern);
     const state = await registryState();
     const step = releaseStep(state);
     if (step.action !== "plan") {
         await waitForQuality(step.source);
         verifySource(step.source);
         const row = findRelease(step.version);
-        return {...step, notes: row.body ?? "", distribution: await distributionArtifact(step.source)};
+        return {...step, requestedSource: source, notes: row.body ?? "", distribution: await distributionArtifact(step.source)};
     }
     assert.match(source,sourcePattern);
     if(state.published) {
@@ -365,7 +368,7 @@ async function registryPlan(source) {
         previous: step.previous, previousSource: state.published?.source,
         source,
     });
-    return result ? {action: "plan", ...result, distribution: await distributionArtifact(source)} : {action: "no-release"};
+    return result ? {action: "plan", ...result, previous: step.previous, previousSource: state.published?.source ?? null, distribution: await distributionArtifact(source)} : {action: "no-release"};
 }
 
 function manifestText(directory, version) {
@@ -473,6 +476,10 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
         async createDraft(candidate){
             const {version,source,notes}=candidate;
             exact({version,source});
+            const current=await registryState();
+            assert.equal(releaseStep(current).action,"plan","Registry changed after release planning");
+            assert.equal(current.published?.version??null,plan.previous,"Published version changed after release planning");
+            assert.equal(current.published?.source??null,plan.previousSource,"Published source changed after release planning");
             verifySource(source);
             ensureTagAbsent(version);
             const notesFile=join(mkdtempSync(join(tmpdir(),"css-release-notes-")),"notes.md");
@@ -560,7 +567,14 @@ async function cli() {
         verifyDistributionWitness(plan.source,plan.distribution);
         assert.equal(command("git",["rev-parse","HEAD"]).trim(),plan.source);
         const adapter=createRegistryAdapter(plan,directory,expectedManifest);
-        console.log(await publishSequence(adapter,plan.action==="plan"?plan:null,{prepareOnly:publicationMode==="prepare"}));
+        const result=await publishSequence(adapter,plan.action==="plan"?plan:null,{prepareOnly:publicationMode==="prepare"});
+        console.log(result);
+        if(result==="reconciled" && publicationMode==="release" && plan.requestedSource && plan.requestedSource!==plan.source) {
+            assert.match(plan.requestedSource,sourcePattern);
+            const message=`Pending release ${plan.version} reconciled. The requested source ${plan.requestedSource} was not released by this run; dispatch the release workflow for that exact eligible source if a newer release is still needed.`;
+            console.log(message);
+            if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,message+"\n");
+        }
     }else throw Error("Usage: release.mjs plan|assemble|publish");
 }
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) await cli();

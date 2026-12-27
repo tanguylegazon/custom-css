@@ -10,7 +10,7 @@ const source = "a".repeat(40);
 const nextSource = "b".repeat(40);
 const published = {version:"1.2.3",source,immutable:true};
 const draft = {version:"1.3.0",source:nextSource};
-const candidate={...draft,notes:"Changes"};
+const candidate={...draft,notes:"Changes",previous:"1.2.3",previousSource:source};
 const cwd = new URL("..", import.meta.url).pathname;
 
 test("empty registries plan first release",()=>assert.deepEqual(releaseStep({}),{action:"plan",previous:null}));
@@ -188,4 +188,10 @@ test("Quality pairing waits only a bounded time and ignores PR results",async()=
     assert.equal(calls,2);
     await assert.rejects(waitForQuality(source,{api:()=>({workflow_runs:[{...quality,status:"completed",conclusion:"failure"}]}),attempts:3,delayMs:0}),/did not pass/);
     await assert.rejects(waitForQuality(source,{api:()=>({workflow_runs:[{...quality,event:"pull_request",status:"completed",conclusion:"success"}]}),attempts:2,delayMs:0}),/has not completed/);
+});
+
+test("a stale precomputed candidate cannot advance a changed stable release",async()=>{
+    const adapter=fakeAdapter({initial:{published:{...published,version:"1.2.4"},npmLatest:"1.2.4",drafts:[],npmNext:null}});
+    await assert.rejects(publishSequence(adapter,candidate),/baseline changed/);
+    assert.deepEqual(adapter.events,[]);
 });

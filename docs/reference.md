@@ -43,7 +43,8 @@ The workflow runs automatically after a successful relevant main-push distributi
 `release` reconciles the release under the same activation gate. It consumes the exact successful distribution run's
 verified artifact rather than rebuilding the stylesheet. Documentation-only pushes do not initiate builds or releases;
 the next eligible release includes the README at its reviewed source. An intervening documentation change does not
-invalidate an eligible source that remains in main's history. A pending draft always takes precedence over newer commits.
+invalidate an eligible source that remains in main's history. A pending draft always takes precedence over newer commits. A recovery run reports if it reconciled an older
+version instead of the requested newer source; dispatch another release for that eligible source if still needed.
 If its artifact has expired, rerun the original distribution workflow for that source before resuming. Enable the variable only after first-package setup. Enable immutable releases in GitHub settings before the first publication.
 Configure npm's trusted publisher for the exact `release.yaml` workflow, allowing direct publication and
 dist-tag management. No persistent npm token is needed. A new package may require a first verified
