@@ -152,7 +152,10 @@ export async function publishSequence(adapter, candidate = null, {prepareOnly = 
         const pending = {version: step.version, source: step.source};
         await adapter.verifyDraft(pending);
         if (prepareOnly) return "draft-ready";
-        if (!await adapter.verifyNpmIfPresent(pending)) await adapter.publishNpmNext(pending);
+        if (!await adapter.verifyNpmIfPresent(pending)) {
+            adapter.verifyPublishSource(pending);
+            await adapter.publishNpmNext(pending);
+        }
         await adapter.verifyNpm(pending);
         // Verify state again before making the GitHub release visible.
         state = await adapter.readState();
@@ -305,7 +308,7 @@ function exactDistributionArtifact(artifact, run, source) {
         Number.isSafeInteger(artifact.id);
 }
 
-export async function distributionArtifact(source, {api = ghJson, attempts = 7, delayMs = 10000} = {}) {
+export async function distributionArtifact(source, {api = ghJson, attempts = 31, delayMs = 10000} = {}) {
     assert.match(source,sourcePattern);
     for(let attempt=0;attempt<attempts;attempt++) {
         const runs=api(`repos/${repository}/actions/workflows/distribute.yaml/runs?event=push&branch=main&head_sha=${source}&status=success`).workflow_runs;
@@ -331,7 +334,7 @@ export function verifyDistributionWitness(source,witness,{api=ghJson}={}) {
     assert.equal(artifact.digest,witness.digest,"Distribution artifact digest changed");
 }
 
-export async function waitForQuality(source,{api=ghJson,attempts=13,delayMs=10000}={}) {
+export async function waitForQuality(source,{api=ghJson,attempts=31,delayMs=10000}={}) {
     assert.match(source,sourcePattern);
     for(let attempt=0;attempt<attempts;attempt++) {
         const runs=api(`repos/${repository}/actions/workflows/quality.yaml/runs?event=push&branch=main&head_sha=${source}`).workflow_runs
@@ -432,10 +435,73 @@ async function verifyBaseline(published) {
     } finally { rmSync(directory,{recursive:true,force:true}); }
 }
 
+export function assertReleaseWorkflowContext(env=process.env) {
+    assert.equal(env.GITHUB_ACTIONS,"true");
+    assert.equal(env.GITHUB_REPOSITORY,repository);
+    assert.equal(env.GITHUB_REF,"refs/heads/main");
+    assert.equal(env.GITHUB_WORKFLOW_REF,`${repository}/.github/workflows/release.yaml@refs/heads/main`);
+    assert.ok(["push","workflow_dispatch"].includes(env.GITHUB_EVENT_NAME),"Unexpected release event");
+}
+
+export function assertNpmPublishSource(source,env=process.env) {
+    assert.match(source,sourcePattern);
+    assertReleaseWorkflowContext(env);
+    assert.equal(env.GITHUB_SHA,source,"Cannot create npm provenance for a different source. Rerun the original release workflow for this exact SHA.");
+    assert.equal(env.GITHUB_WORKFLOW_SHA,source,"Release workflow source differs from the package source");
+}
+
+export function assertVerifiedProvenance(report,{name=packageName,version,source,bytes,allowBootstrap=false,
+    repo=repository,ref="refs/heads/main",workflow=".github/workflows/release.yaml"}) {
+    requireVersion(version);
+    assert.deepEqual(report.invalid,[],"npm found invalid signatures or attestations");
+    assert.deepEqual(report.missing,[],"npm found missing registry signatures");
+    const packages=(report.verified??[]).filter(p=>p.name===name&&p.version===version);
+    assert.ok(packages.length<=1,"Ambiguous audited package");
+    const provenance=(packages[0]?.attestationBundles??[]).filter(b=>b.predicateType==="https://slsa.dev/provenance/v1");
+    if(provenance.length===0 && allowBootstrap && version==="1.0.0")return false;
+    assert.equal(provenance.length,1,"Expected one verified npm provenance attestation");
+    assert.equal(new URL(packages[0].registry).origin,npmOrigin);
+    const envelope=provenance[0].bundle.dsseEnvelope;
+    assert.equal(envelope.payloadType,"application/vnd.in-toto+json");
+    const statement=JSON.parse(Buffer.from(envelope.payload,"base64").toString("utf8"));
+    assert.equal(statement._type,"https://in-toto.io/Statement/v1");
+    assert.equal(statement.predicateType,"https://slsa.dev/provenance/v1");
+    assert.deepEqual(statement.subject,[{name:`pkg:npm/${name.replace(/^@/,"%40")}@${version}`,
+        digest:{sha512:createHash("sha512").update(bytes).digest("hex")}}],"Attested package or tarball digest differs");
+    const definition=statement.predicate.buildDefinition;
+    assert.equal(definition.buildType,"https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1");
+    assert.deepEqual(definition.externalParameters.workflow,{ref,repository:`https://github.com/${repo}`,path:workflow},"Attested repository/workflow differs");
+    assert.deepEqual(definition.resolvedDependencies,[{uri:`git+https://github.com/${repo}@${ref}`,digest:{gitCommit:source}}],"Attested source differs");
+    return true;
+}
+
+function auditExactPackage(candidate,bytes,{allowBootstrap=false}={}) {
+    const directory=mkdtempSync(join(tmpdir(),"custom-css-audit-"));
+    const env={...process.env};
+    for(const name of ["GH_TOKEN","GITHUB_TOKEN","NPM_TOKEN","NODE_AUTH_TOKEN","ACTIONS_ID_TOKEN_REQUEST_TOKEN","ACTIONS_ID_TOKEN_REQUEST_URL"])delete env[name];
+    const options={cwd:directory,env,timeout:120000};
+    try {
+        writeFileSync(join(directory,"package.json"),JSON.stringify({name:"release-verification",version:"0.0.0",private:true}));
+        command("npm",["install","--save-exact","--ignore-scripts","--no-audit","--no-fund","--registry",npmOrigin,
+            "--fetch-retries=1","--fetch-timeout=20000",`${packageName}@${candidate.version}`],options);
+        const lock=JSON.parse(readFileSync(join(directory,"package-lock.json"),"utf8"));
+        const packagePath=`node_modules/${packageName}`;
+        assert.deepEqual(Object.keys(lock.packages).sort(),["",packagePath].sort(),"Unexpected package dependency");
+        assert.equal(lock.packages[packagePath].version,candidate.version);
+        assert.equal(lock.packages[packagePath].integrity,"sha512-"+createHash("sha512").update(bytes).digest("base64"));
+        const report=JSON.parse(command("npm",["audit","signatures","--json","--include-attestations","--registry",npmOrigin,
+            "--fetch-retries=1","--fetch-timeout=20000"],options));
+        const proven=assertVerifiedProvenance(report,{...candidate,bytes,allowBootstrap});
+        console.log(proven?"npm registry verified the exact package, tarball and source provenance.":
+            "First owner bootstrap: registry signature and exact tarball verified; no OIDC provenance is claimed.");
+    }finally{rmSync(directory,{recursive:true,force:true});}
+}
+
 function createRegistryAdapter(plan,directory,expectedManifest) {
     verifyAssetDirectory(directory,plan.version,expectedManifest);
     const target={version:plan.version,source:plan.source};
     const packageFile=join(directory,`tanguylegazon-custom-css-${plan.version}.tgz`);
+    let oidcPublication=false,audited=false;
     const exact = candidate => assert.deepEqual(candidate,target,"Release plan changed");
     const draftCheck=(row,candidate)=>{
         exact(candidate);
@@ -469,6 +535,10 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
         const response=await fetch(url,{redirect:"error",headers:{"cache-control":"no-cache"}});
         assert.equal(response.status,200);
         assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes,"Published npm tarball differs");
+        if(!audited) {
+            auditExactPackage(candidate,bytes,{allowBootstrap:candidate.version==="1.0.0"&&!oidcPublication&&process.env.GITHUB_EVENT_NAME==="workflow_dispatch"});
+            audited=true;
+        }
         return true;
     }
     return {
@@ -498,13 +568,16 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
             row=findRelease(candidate.version);draftCheck(row,candidate);checkAssets(row);
         },
         verifyNpmIfPresent,
+        verifyPublishSource(candidate){exact(candidate);assertNpmPublishSource(candidate.source);},
         async publishNpmNext(candidate){
             exact(candidate);
             const state=await registryState();
             assert.equal(releaseStep(state).action,"resume-draft");
             assert.equal(state.npmNext,null,"Do not overwrite an existing next tag");
             assert.equal(await verifyNpmIfPresent(candidate),false);
-            npm("publish",packageFile,"--access","public","--tag","next","--ignore-scripts");
+            assertNpmPublishSource(candidate.source);
+            oidcPublication=true;
+            npm("publish",packageFile,"--access","public","--tag","next","--ignore-scripts","--provenance");
         },
         async verifyNpm(candidate){
             assert.equal(await verifyNpmIfPresent(candidate),true,"Exact npm version is not yet visible; rerun to resume");
@@ -555,10 +628,7 @@ async function cli() {
         const [planFile,directory,expectedManifest,publicationMode]=args;
         assert.ok(["prepare","release"].includes(publicationMode));
         if(publicationMode==="release")assert.equal(process.env.RELEASE_ENABLED,"true","Publication activation is not enabled");
-        assert.equal(process.env.GITHUB_ACTIONS,"true");
-        assert.equal(process.env.GITHUB_REPOSITORY,repository);
-        assert.equal(process.env.GITHUB_REF,"refs/heads/main");
-        assert.equal(process.env.GITHUB_WORKFLOW_REF,`${repository}/.github/workflows/release.yaml@refs/heads/main`);
+        assertReleaseWorkflowContext();
         assert.ok(!process.env.NPM_TOKEN,"Long-lived npm token is not allowed");
         assert.ok(!process.env.NODE_AUTH_TOKEN,"Long-lived npm token is not allowed");
         assert.match(expectedManifest,/^[a-f0-9]{64}$/);

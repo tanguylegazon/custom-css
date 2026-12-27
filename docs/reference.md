@@ -36,9 +36,16 @@ and SHA-256 checksums. The CSS and notices are identical across the artifacts. T
 published under the temporary `next` tag; after the archive, npm integrity, GitHub immutable release and
 GitHub latest are verified, npm latest is advanced and only that same version's `next` tag is removed.
 If either registry is interrupted, the same pending release is resumed before a new version is planned.
-There is no atomic transaction across the two registries; mismatched bytes or unexpected tags stop publication.
+There is no atomic transaction across the two registries. A new npm publication requires the exact GitHub event
+and workflow SHA to equal the package source, so OIDC provenance can identify that source. An older pending draft
+whose npm version is already present can be reconciled from a later event; if npm publication has not happened,
+rerun the original release workflow for the exact source. Mismatched bytes or unexpected tags stop publication.
+If immutable releases were accidentally disabled, the npm version under next and a mutable GitHub release may
+already be public before that condition is detected. The workflow stops before advancing npm latest; investigate
+and resolve the state rather than attempting an automatic deletion.
 
-The workflow runs automatically after a successful relevant main-push distribution build, waiting for Quality on the exact source, only when the repository variable
+The workflow runs automatically on relevant main pushes, waiting for the exact distribution build and Quality,
+only when the repository variable
 `RELEASE_ENABLED` is exactly `true`. `verify` produces only workflow artifacts; `prepare` prepares a draft;
 `release` reconciles the release under the same activation gate. It consumes the exact successful distribution run's
 verified artifact rather than rebuilding the stylesheet. Documentation-only pushes do not initiate builds or releases;
@@ -50,7 +57,9 @@ Configure npm's trusted publisher for the exact `release.yaml` workflow, allowin
 dist-tag management. No persistent npm token is needed. A new package may require a first verified
 tarball publication with the owner's 2FA; configure trusted publishing immediately before its first
 OIDC publication (the initial trust configuration expires after two days without a successful publish).
-An owner-published bootstrap version does not have GitHub OIDC provenance; subsequent OIDC releases do.
+An owner-published bootstrap version does not have GitHub OIDC provenance. The workflow verifies registry
+signatures with npm's official CLI and requires the verified provenance statement to identify the exact tarball,
+repository, workflow and source for OIDC-published versions; only the first owner bootstrap may lack that statement.
 
 Use the latest release to discover an update, then pin the reviewed release version in your project.
 

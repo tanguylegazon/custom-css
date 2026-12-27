@@ -76,6 +76,7 @@ function fakeAdapter({failure=null, initial={published,npmLatest:"1.2.3",drafts:
         async createDraft(c){mutation("draft",()=>state.drafts=[{version:c.version,source:c.source}])},
         async verifyDraft(p){assert.equal(state.drafts[0].version,p.version);events.push("verify-draft")},
         async verifyNpmIfPresent(p){return npmVersion===p.version},
+        verifyPublishSource(){},
         async publishNpmNext(p){mutation("npm-next",()=>{npmVersion=p.version;state.npmNext=p.version})},
         async verifyNpm(p){assert.equal(npmVersion,p.version);events.push("verify-npm")},
         async publishGitHub(p){mutation("github",()=>{state.published={...p,immutable:true};state.drafts=[]})},
@@ -194,4 +195,61 @@ test("a stale precomputed candidate cannot advance a changed stable release",asy
     const adapter=fakeAdapter({initial:{published:{...published,version:"1.2.4"},npmLatest:"1.2.4",drafts:[],npmNext:null}});
     await assert.rejects(publishSequence(adapter,candidate),/baseline changed/);
     assert.deepEqual(adapter.events,[]);
+});
+
+test("npm provenance source must match the exact push/workflow context",async()=>{
+    const {assertNpmPublishSource}=await import("./release.mjs");
+    const env={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"tanguylegazon/custom-css",
+        GITHUB_REF:"refs/heads/main",GITHUB_WORKFLOW_REF:"tanguylegazon/custom-css/.github/workflows/release.yaml@refs/heads/main",
+        GITHUB_EVENT_NAME:"push",GITHUB_SHA:source,GITHUB_WORKFLOW_SHA:source};
+    assert.doesNotThrow(()=>assertNpmPublishSource(source,env));
+    assert.doesNotThrow(()=>assertNpmPublishSource(source,{...env,GITHUB_EVENT_NAME:"workflow_dispatch"}));
+    for(const [key,value] of Object.entries({GITHUB_SHA:nextSource,GITHUB_WORKFLOW_SHA:nextSource,GITHUB_EVENT_NAME:"workflow_run",
+        GITHUB_REF:"refs/heads/other",GITHUB_REPOSITORY:"fork/custom-css",GITHUB_WORKFLOW_REF:"tanguylegazon/custom-css/.github/workflows/other.yaml@refs/heads/main"})){
+        assert.throws(()=>assertNpmPublishSource(source,{...env,[key]:value}));
+    }
+});
+test("mismatched event cannot first publish older pending npm version",async()=>{
+    const adapter=fakeAdapter();
+    adapter.verifyPublishSource=()=>{throw Error("mismatched provenance source")};
+    await assert.rejects(publishSequence(adapter,candidate),/mismatched provenance source/);
+    assert.deepEqual(adapter.events,["draft","verify-draft"]);
+    assert.equal(adapter.state.npmNext,null);
+    assert.equal(adapter.state.published.version,"1.2.3");
+});
+test("already-present exact npm next may recover from a later event",async()=>{
+    const adapter=fakeAdapter({failure:"npm-next"});
+    await assert.rejects(publishSequence(adapter,candidate),/simulated lost response/);
+    adapter.verifyPublishSource=()=>{throw Error("must not attempt second npm publish from different source")};
+    assert.equal(await publishSequence(adapter), "reconciled");
+    assert.equal(adapter.state.npmLatest,"1.3.0");
+    assert.equal(adapter.events.filter(x=>x==="npm-next").length,1);
+});
+
+test("official verified audit result qualifies exact package, tarball and source only",async()=>{
+    const {assertVerifiedProvenance}=await import("./release.mjs");
+    const bytes=Buffer.from("exact verified tarball");
+    const digest=createHash("sha512").update(bytes).digest("hex");
+    const statement={_type:"https://in-toto.io/Statement/v1",predicateType:"https://slsa.dev/provenance/v1",
+        subject:[{name:"pkg:npm/%40tanguylegazon/custom-css@1.2.3",digest:{sha512:digest}}],
+        predicate:{buildDefinition:{buildType:"https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+            externalParameters:{workflow:{ref:"refs/heads/main",repository:"https://github.com/tanguylegazon/custom-css",path:".github/workflows/release.yaml"}},
+            resolvedDependencies:[{uri:"git+https://github.com/tanguylegazon/custom-css@refs/heads/main",digest:{gitCommit:source}}]}}};
+    const report={
+        invalid:[],missing:[],verified:[{name:"@tanguylegazon/custom-css",version:"1.2.3",registry:"https://registry.npmjs.org/",
+            attestationBundles:[{predicateType:statement.predicateType,bundle:{dsseEnvelope:{payloadType:"application/vnd.in-toto+json",payload:""}}}]}]
+    };
+    const options={version:"1.2.3",source,bytes};
+    const update=()=>{report.verified[0].attestationBundles[0].bundle.dsseEnvelope.payload=Buffer.from(JSON.stringify(statement)).toString("base64")};
+    update();
+    assert.equal(assertVerifiedProvenance(report,options),true);
+    assert.throws(()=>assertVerifiedProvenance(report,{...options,source:nextSource}),/source differs/);
+    assert.throws(()=>assertVerifiedProvenance(report,{...options,bytes:Buffer.from("wrong")}),/digest differs/);
+    statement.predicate.buildDefinition.externalParameters.workflow.path=".github/workflows/other.yaml";update();
+    assert.throws(()=>assertVerifiedProvenance(report,options),/workflow differs/);
+    report.invalid.push("invalid");assert.throws(()=>assertVerifiedProvenance(report,options),/invalid signatures/);
+    assert.throws(()=>assertVerifiedProvenance({invalid:[],missing:[],verified:[]},options),/Expected one/);
+    assert.throws(()=>assertVerifiedProvenance({invalid:[],missing:["missing"],verified:[]},{version:"1.0.0",source,bytes,allowBootstrap:true}),/missing registry signatures/);
+    assert.equal(assertVerifiedProvenance({invalid:[],missing:[],verified:[]},{version:"1.0.0",source,bytes,allowBootstrap:true}),false);
+    assert.throws(()=>assertVerifiedProvenance({invalid:[],missing:[],verified:[]},{...options,allowBootstrap:true}),/Expected one/);
 });
