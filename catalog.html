@@ -329,9 +329,9 @@ See THIRD-PARTY-LICENSES.md for details.
         </section>
         <section class="table-examples" id="tables" aria-labelledby="tables-heading">
             <h3 id="tables-heading">Data stays readable.</h3>
-            <div class="table-scroll" role="region" tabindex="0" aria-labelledby="deployments-caption">
-                <table>
-                    <caption id="deployments-caption">Recent deployments</caption>
+            <h4 id="deployments-heading">Recent deployments</h4>
+            <div class="table-scroll" role="region" tabindex="0" aria-labelledby="deployments-heading">
+                <table aria-labelledby="deployments-heading">
                     <thead>
                         <tr>
                             <th scope="col">Environment</th>
@@ -366,9 +366,9 @@ See THIRD-PARTY-LICENSES.md for details.
                     </tbody>
                 </table>
             </div>
+            <h4 id="storage-heading">Storage usage</h4>
             <div class="table-scroll">
-                <table>
-                    <caption id="storage-caption">Storage usage</caption>
+                <table aria-labelledby="storage-heading">
                     <thead><tr><th scope="col">Plan</th><th scope="col">Used</th></tr></thead>
                     <tbody>
                         <tr><th scope="row">Team</th><td>4 GB</td></tr>
