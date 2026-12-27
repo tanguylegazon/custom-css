@@ -1,0 +1,170 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Release operation
+        type: choice
+        default: verify
+        options:
+          - verify
+          - prepare
+          - release
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      source: ${{ steps.plan.outputs.source }}
+
+    steps:
+      - name: Checkout reviewed history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+
+      - name: Install locked development dependencies
+        run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+
+      - name: Determine release version or resume pending release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE: ${{ github.sha }}
+        run: |
+          mkdir "$RUNNER_TEMP/plan"
+          node tools/scripts/release.mjs plan "$SOURCE" > "$RUNNER_TEMP/plan/release-plan.json"
+          jq -er '"action=" + .action' "$RUNNER_TEMP/plan/release-plan.json" >> "$GITHUB_OUTPUT"
+          jq -er '"source=" + (.source // "")' "$RUNNER_TEMP/plan/release-plan.json" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release plan
+        if: steps.plan.outputs.action != 'no-release'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/plan/release-plan.json
+          if-no-files-found: error
+          retention-days: 7
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.action != 'no-release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      manifest: ${{ steps.build.outputs.manifest }}
+
+    steps:
+      - name: Checkout exact release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.source }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+
+      - name: Install locked development dependencies
+        run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+
+      - name: Download release plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/plan
+
+      - name: Verify and build release assets
+        id: build
+        run: |
+          node --test tools/scripts/release.test.mjs
+          node --test tools/scripts/verify-vendor.test.mjs
+          npm --prefix tools run palette:check
+          node --check catalog.js
+          mkdir "$RUNNER_TEMP/distribution"
+          npm --prefix tools run build -- "$RUNNER_TEMP/distribution/dist"
+          proof=$(bash tools/scripts/release-artifact.sh build "$RUNNER_TEMP/distribution")
+          tree=$(sed -n 's/^tree=//p' <<< "$proof")
+          manifest=$(sed -n 's/^manifest=//p' <<< "$proof")
+          bash tools/scripts/release-artifact.sh verify "$RUNNER_TEMP/distribution" "$tree" "$manifest"
+          digest=$(node tools/scripts/release.mjs assemble "$RUNNER_TEMP/plan/release-plan.json" "$RUNNER_TEMP/distribution" "$RUNNER_TEMP/release-assets" "$PWD/README.md")
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
+          echo "manifest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Upload exact release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-assets
+          path: ${{ runner.temp }}/release-assets/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: [plan, build]
+    if: inputs.mode != 'verify' && needs.plan.outputs.action != 'no-release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+
+    steps:
+      - name: Checkout exact reviewed release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.source }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+
+      - name: Install locked release tools without lifecycle scripts
+        run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+
+      - name: Download release plan
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/plan
+
+      - name: Download exact release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-assets
+          path: ${{ runner.temp }}/release-assets
+
+      - name: Reconcile GitHub and npm releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest }}
+          RELEASE_MODE: ${{ inputs.mode }}
+        run: node tools/scripts/release.mjs publish "$RUNNER_TEMP/plan/release-plan.json" "$RUNNER_TEMP/release-assets" "$EXPECTED_MANIFEST" "$RELEASE_MODE"
+

@@ -18,19 +18,35 @@ For installation and the live catalogue, see the [README](../README.md).
 
 The source files are concatenated and minified by GitHub Actions. The generated distribution includes the
 catalogue's HTML, CSS, JavaScript and license notices.
-Node packages are development-only and generate or verify the palette, minify the stylesheet and build the catalogue.
+Development tooling generates or verifies the palette, minifies the stylesheet and builds the catalogue. The npm package contains only the compiled stylesheet, package metadata, README and license notices.
 The published stylesheet has no runtime dependency, and `node_modules` remains ignored.
 
 The locked tools build into a new output directory using `npm --prefix tools run build -- <directory>`.
 Pull requests and main builds validate the distribution and reproducible archive with read-only permissions.
-Only an eligible stable tag can prepare a release draft. The legacy `dist` branch is no longer updated.
+The legacy `dist` branch is no longer updated. A separate release workflow prepares versioned assets.
 
 ### Versioned distribution
 
-A stable SemVer tag (`v1.2.3`, for example) at the exact signed main commit with a successful Quality run prepares a GitHub Release draft.
-The draft contains the minified stylesheet, its notices, a complete catalogue archive and SHA-256 checksums.
-Before publishing the draft, enable immutable releases in the repository settings and verify the tag and assets.
-Once published, use the exact release version when downloading or updating a locally hosted copy.
+The release workflow derives a stable version from Conventional Commits: a fix advances the patch,
+a feature advances the minor, and a breaking change advances the major version. The first release is 1.0.0.
+Only a signed main commit with a successful exact main-push Quality run can be released.
+
+The GitHub draft contains the complete catalogue archive, direct CSS and notices, the exact npm tarball
+and SHA-256 checksums. The CSS and notices are identical across the artifacts. The npm version is first
+published under the temporary `next` tag; after the archive, npm integrity, GitHub immutable release and
+GitHub latest are verified, npm latest is advanced and only that same version's `next` tag is removed.
+If either registry is interrupted, the same pending release is resumed before a new version is planned.
+There is no atomic transaction across the two registries; mismatched bytes or unexpected tags stop publication.
+
+The workflow initially runs by explicit dispatch. `verify` produces only workflow artifacts;
+`prepare` prepares a draft; `release` reconciles the release. Automatic triggering is enabled after
+first-package setup. Enable immutable releases in GitHub settings before the first publication.
+Configure npm's trusted publisher for the exact `release.yaml` workflow, allowing direct publication and
+dist-tag management. No persistent npm token is needed. A new package may require a first verified
+tarball publication with the owner's 2FA; configure trusted publishing immediately before its first
+OIDC publication (the initial trust configuration expires after two days without a successful publish).
+An owner-published bootstrap version does not have GitHub OIDC provenance; subsequent OIDC releases do.
+
 Use the latest release to discover an update, then pin the reviewed release version in your project.
 
 ## Cascade layers

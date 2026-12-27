@@ -34,6 +34,16 @@ Download the stylesheet from the [latest release](https://github.com/tanguylegaz
 and serve it locally. Pin a specific release version for reproducible builds.
 Keep `LICENSE` and `THIRD-PARTY-LICENSES.md` with redistributed files.
 
+Once published to npm, the CSS-only package can be installed with `npm install @tanguylegazon/custom-css`.
+A CDN reference can use an exact version (for example `@1.0.0`):
+
+```html
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tanguylegazon/custom-css@1.0.0/custom.min.css">
+```
+
+Replacing the version with `@latest` follows the latest npm release; use an exact version for production.
+The GitHub Release remains the canonical source for verified downloads.
+
 ## Usage
 
 Native elements receive their default appearance automatically. Combine classes for tone, variant, size and shape:
@@ -52,7 +62,7 @@ Native elements receive their default appearance automatically. Combine classes 
 The theme follows the system color scheme by default. Set `data-theme="light"` or `data-theme="dark"` on
 the root element to override it.
 
-See the [component reference](docs/reference.md) for color tokens, component markup, customization and browser support.
+See the [component reference](https://github.com/tanguylegazon/custom-css/blob/main/docs/reference.md) for color tokens, component markup, customization and browser support.
 
 ## Development
 
@@ -66,7 +76,7 @@ python3 -m http.server --bind 127.0.0.1 8000
 
 Open [http://127.0.0.1:8000/catalog.html](http://127.0.0.1:8000/catalog.html).
 
-Using Node.js 24, install the development dependencies and verify the generated palette and catalogue script:
+Using Node.js 26, install the development dependencies and verify the generated palette and catalogue script:
 
 ```sh
 npm --prefix tools ci
@@ -85,7 +95,7 @@ npm run test:browser
 The report includes screenshots and local load observations. These checks cover native controls, responsive layout
 and theme switching, including the locally vendored tooltip library.
 
-The distribution workflow builds and verifies the minified stylesheet and catalogue archive. Stable tags prepare a GitHub Release draft.
+The distribution workflow builds and verifies the minified stylesheet and catalogue archive. Releases are derived from Conventional Commits and publish the same verified CSS to GitHub and npm.
 
 ## License
 
