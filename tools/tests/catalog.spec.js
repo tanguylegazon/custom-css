@@ -502,9 +502,14 @@ test("native tables scroll only within their available container", async ({page}
     await expect(table.getByRole("cell", {name: "Web application"})).toHaveCSS("white-space", "normal");
     await expect(wide).toHaveAttribute("tabindex", "0");
     await expect(wide).toHaveCSS("overflow-x", "auto");
-    const hasEdgeShade = await page.evaluate(() => CSS.supports("background-attachment", "local")
-        && CSS.supports("color", "color-mix(in oklab, black, transparent)"));
-    if (hasEdgeShade) await expect(wide).toHaveCSS("background-attachment", "local, local, scroll, scroll");
+    const hasEdgeFade = await page.evaluate(() => CSS.supports("container-type", "scroll-state"));
+    const edges = locator => locator.evaluate(element => [
+        getComputedStyle(element, "::before").opacity,
+        getComputedStyle(element, "::after").opacity,
+    ]);
+    const expectEdges = async (locator, start, end) => {
+        if (hasEdgeFade) await expect.poll(() => edges(locator)).toEqual([start, end]);
+    };
 
     const overflow = locator => locator.evaluate(element => element.scrollWidth - element.clientWidth);
     const pageOverflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -515,6 +520,8 @@ test("native tables scroll only within their available container", async ({page}
         if (width === 1280) await expect.poll(() => overflow(wide)).toBeLessThanOrEqual(1);
         else await expect.poll(() => overflow(wide)).toBeGreaterThan(0);
         await wide.evaluate(element => { element.scrollLeft = 0; });
+        await expectEdges(wide, "0", width === 1280 ? "0" : "1");
+        await expectEdges(compact, "0", "0");
         await testInfo.attach(`tables-${width}`, {
             body: await examples.screenshot({animations: "disabled"}),
             contentType: "image/png",
@@ -530,11 +537,13 @@ test("native tables scroll only within their available container", async ({page}
     const heading = examples.getByRole("heading", {name: "Recent deployments"});
     const initialHeadingX = await heading.evaluate(element => element.getBoundingClientRect().left);
     await wide.evaluate(element => { element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2; });
+    await expectEdges(wide, "1", "1");
     await testInfo.attach("tables-320-middle", {
         body: await examples.screenshot({animations: "disabled"}),
         contentType: "image/png",
     });
     await wide.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+    await expectEdges(wide, "1", "0");
     expect(await heading.evaluate(element => element.getBoundingClientRect().left)).toBeCloseTo(initialHeadingX, 1);
     const finalColumn = table.getByRole("columnheader", {name: "Status"});
     await expect.poll(() => finalColumn.evaluate(element => {
@@ -552,9 +561,11 @@ test("native tables scroll only within their available container", async ({page}
         element.dir = "rtl";
         element.scrollLeft = 0;
     });
+    await expectEdges(wide, "0", "1");
     await page.keyboard.press("ArrowLeft");
     await expect.poll(() => wide.evaluate(element => Math.abs(element.scrollLeft))).toBeGreaterThan(0);
     await wide.evaluate(element => { element.scrollLeft = -element.scrollWidth; });
+    await expectEdges(wide, "1", "0");
     await expect.poll(() => finalColumn.evaluate(element => {
         const cell = element.getBoundingClientRect();
         const wrapper = element.closest(".table-scroll").getBoundingClientRect();
@@ -565,6 +576,9 @@ test("native tables scroll only within their available container", async ({page}
     // A site may opt in to a data-specific minimum without changing all tables.
     await compact.evaluate(element => element.style.setProperty("--table-scroll-min-width", "40rem"));
     await expect.poll(() => overflow(compact)).toBeGreaterThan(0);
+    await expectEdges(compact, "0", "1");
+    await compact.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+    await expectEdges(compact, "1", "0");
     await expect.poll(pageOverflow).toBeLessThanOrEqual(1);
     await compact.evaluate(element => element.style.removeProperty("--table-scroll-min-width"));
     await expect.poll(() => overflow(compact)).toBeLessThanOrEqual(1);
@@ -583,6 +597,7 @@ test("table scrolling retains visible keyboard focus in forced colors", async ({
     expect(await wrapper.evaluate(element => parseFloat(getComputedStyle(element).outlineWidth))).toBeGreaterThanOrEqual(2);
     await expect(wrapper).toHaveCSS("forced-color-adjust", "auto");
     await expect(wrapper).toHaveCSS("background-image", "none");
+    expect(await wrapper.evaluate(element => getComputedStyle(element, "::before").content)).toBe("none");
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => wrapper.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
 });
