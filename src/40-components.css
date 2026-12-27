@@ -7,6 +7,59 @@
  */
 
 @layer components {
+    .callout {
+        display: flow-root;
+        min-inline-size: 0;
+        padding: 1em 1.125em;
+        border: 1px solid var(--color-border);
+        border-inline-start: .25rem solid var(--color-accent);
+        border-radius: var(--radius-control);
+        background-color: var(--color-surface);
+        color: var(--color-text);
+        overflow-wrap: anywhere;
+    }
+
+    .callout > :first-child {
+        margin-block-start: 0;
+    }
+
+    .callout > :last-child {
+        margin-block-end: 0;
+    }
+
+    .callout > p:not(:last-child) {
+        margin-block-end: .75em;
+    }
+
+    .callout > :where(h2, h3, h4, h5, h6) {
+        margin-block-end: .5em;
+        font-size: 1em;
+        line-height: inherit;
+        letter-spacing: normal;
+    }
+
+    .callout :where(a) {
+        color: var(--tone-11);
+    }
+
+    @media (hover: hover) {
+        .callout :where(a):hover {
+            color: var(--color-text);
+        }
+    }
+
+    @media (forced-colors: active) {
+        .callout {
+            background-color: Canvas;
+            color: CanvasText;
+            border-color: CanvasText;
+        }
+
+        .callout :where(a) {
+            color: LinkText;
+        }
+    }
+
     .stepper {
         --stepper-radius: var(--radius-control);
         --stepper-input-width: 4ch;
