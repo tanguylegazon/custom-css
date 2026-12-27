@@ -327,10 +327,15 @@ test("callouts use six accessible tones with static semantics", async ({page}, t
         await expect.poll(() => callouts.evaluateAll(elements => elements.every(element =>
             element.scrollWidth <= element.clientWidth + 1
             && element.getBoundingClientRect().right <= document.documentElement.clientWidth + 1))).toBe(true);
+        // Give the screenshot enough vertical room to capture every card without
+        // a sticky catalogue header obscuring the final rows.
+        const height = Math.ceil(await examples.evaluate(element => element.getBoundingClientRect().height));
+        await page.setViewportSize({width, height: Math.max(900, height + 200)});
         await testInfo.attach(`callouts-${width}`, {
             body: await examples.screenshot({animations: "disabled"}),
             contentType: "image/png",
         });
+        await page.setViewportSize({width, height: 900});
     }
 
     await neutral.evaluate(element => {
