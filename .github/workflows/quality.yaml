@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: quality-${{ github.ref }}
-  cancel-in-progress: true
+  group: quality-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   quality:
@@ -27,7 +27,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: '26.15.1'
           cache: npm
           cache-dependency-path: tools/package-lock.json
 
@@ -41,6 +41,9 @@ jobs:
         run: |
           npm --prefix tools run palette:check
           node --check catalog.js
+
+      - name: Verify release planning, packaging and recovery
+        run: node --test tools/scripts/release.test.mjs
 
       - name: Install browser engines
         working-directory: tools

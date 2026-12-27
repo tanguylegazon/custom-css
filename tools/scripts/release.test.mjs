@@ -1,0 +1,255 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { releaseStep, assertNpmTarball, planRelease, packNpm, publishSequence } from "./release.mjs";
+
+const source = "a".repeat(40);
+const nextSource = "b".repeat(40);
+const published = {version:"1.2.3",source,immutable:true};
+const draft = {version:"1.3.0",source:nextSource};
+const candidate={...draft,notes:"Changes",previous:"1.2.3",previousSource:source};
+const cwd = new URL("..", import.meta.url).pathname;
+
+test("empty registries plan first release",()=>assert.deepEqual(releaseStep({}),{action:"plan",previous:null}));
+test("synced stable release plans next version",()=>assert.deepEqual(releaseStep({published,npmLatest:"1.2.3"}),{action:"plan",previous:"1.2.3"}));
+test("draft remains the durable version after failure before npm publish",()=>assert.deepEqual(releaseStep({published,drafts:[draft],npmLatest:"1.2.3"}),{action:"resume-draft",version:"1.3.0",source:nextSource}));
+test("same draft resumes after npm next publish succeeded",()=>assert.deepEqual(releaseStep({published,drafts:[draft],npmLatest:"1.2.3",npmNext:"1.3.0"}),{action:"resume-draft",version:"1.3.0",source:nextSource}));
+test("first bootstrap draft with npm next",()=>assert.equal(releaseStep({drafts:[{version:"1.0.0",source}],npmNext:"1.0.0"}).action,"resume-draft"));
+test("GitHub published before npm latest promotes same immutable release",()=>assert.deepEqual(releaseStep({published,npmLatest:"1.2.2",npmNext:"1.2.3"}),{action:"resume-promotion",version:"1.2.3",source}));
+test("first public release may not yet have latest",()=>assert.equal(releaseStep({published:{...published,version:"1.0.0"},npmNext:"1.0.0"}).action,"resume-promotion"));
+test("cleanup is restricted to the exact promoted version",()=>assert.equal(releaseStep({published,npmLatest:"1.2.3",npmNext:"1.2.3"}).action,"resume-cleanup"));
+test("unrelated next tag stops release planning or cleanup",()=>assert.throws(()=>releaseStep({published,npmLatest:"1.2.3",npmNext:"1.4.0"}),/Unexpected npm next/));
+test("unrelated next cannot be overwritten by draft resume",()=>assert.throws(()=>releaseStep({published,drafts:[draft],npmLatest:"1.2.3",npmNext:"2.0.0"}),/Unexpected npm next/));
+test("unexpected newer npm latest cannot regress",()=>assert.throws(()=>releaseStep({published,npmLatest:"2.0.0",npmNext:"1.2.3"}),/moved ahead/));
+test("no mutable GitHub release can promote npm latest",()=>assert.throws(()=>releaseStep({published:{...published,immutable:false},npmNext:"1.2.3"}),/not immutable/));
+test("ambiguous pending release journal halts",()=>assert.throws(()=>releaseStep({published,drafts:[draft,draft],npmLatest:"1.2.3"}),/Ambiguous/));
+test("older or same draft halts",()=>assert.throws(()=>releaseStep({published,drafts:[{...draft,version:"1.2.3"}],npmLatest:"1.2.3"}),/not newer/));
+test("prerelease tag not accepted by stable lane",()=>assert.throws(()=>releaseStep({published,npmLatest:"1.2.3-beta.1"}),/Unexpected/));
+test("npm tarball version and exact integrity accepted",()=>{const bytes=Buffer.from("exact verified tarball");const integrity="sha512-"+createHash("sha512").update(bytes).digest("base64");assert.equal(assertNpmTarball(bytes,{name:"@tanguylegazon/custom-css",version:"1.2.3",dist:{integrity}},"1.2.3"),integrity);});
+test("same npm version with different tarball is never accepted",()=>assert.throws(()=>assertNpmTarball(Buffer.from("bytes"),{name:"@tanguylegazon/custom-css",version:"1.2.3",dist:{integrity:"sha512-mismatch"}},"1.2.3"),/integrity mismatch/));
+test("wrong package cannot be promoted",()=>assert.throws(()=>assertNpmTarball(Buffer.from("bytes"),{name:"custom-css",version:"1.2.3",dist:{integrity:"sha512-mismatch"}},"1.2.3")));
+
+for (const [message, expected] of [
+    ["fix: adjust focus ring","1.2.4"],
+    ["feat: add container","1.3.0"],
+    ["feat!: remove implicit layout","2.0.0"],
+    ["fix: remove legacy behavior\n\nBREAKING CHANGE: use explicit container","2.0.0"],
+    ["docs: improve explanation",null],
+    ["ci: update workflow",null],
+]) test(`official Conventional Commits planner: ${message.split("\n")[0]}`,async()=>{
+    const result=await planRelease({cwd,source:nextSource,previous:"1.2.3",previousSource:source,commits:[{hash:nextSource,message}]});
+    assert.equal(result?.version??null,expected);
+    if(result) assert.ok(result.notes.trim().length);
+});
+test("official planner uses stable 1.0.0 as first release",async()=>{
+    const result=await planRelease({cwd,source,commits:[{hash:source,message:"feat: first package"}]});
+    assert.equal(result.version,"1.0.0");
+});
+test("npm pack is repeatable and has exact CSS-only inventory",()=>{
+    const root=mkdtempSync(join(tmpdir(),"custom-css-release-test-"));
+    try {
+        const distribution=join(root,"dist"), first=join(root,"first"), second=join(root,"second");
+        for(const dir of [distribution,first,second]) mkdirSync(dir);
+        for(const file of ["custom.min.css","LICENSE","THIRD-PARTY-LICENSES.md"]) writeFileSync(join(distribution,file),file==="custom.min.css"?"body{color:black}":"MIT fixture");
+        const readme=join(root,"README.md");writeFileSync(readme,"# Test package\n");
+        const a=packNpm({version:"1.0.0",distribution,readme,destination:first});
+        const b=packNpm({version:"1.0.0",distribution,readme,destination:second});
+        assert.deepEqual(a,b);
+        assert.deepEqual(readFileSync(join(first,a.filename)),readFileSync(join(second,b.filename)));
+    } finally {rmSync(root,{recursive:true,force:true});}
+});
+
+function fakeAdapter({failure=null, initial={published,npmLatest:"1.2.3",drafts:[],npmNext:null}}={}) {
+    const state=structuredClone(initial), events=[];
+    let npmVersion=state.npmNext,fail=failure;
+    const mutation=(name,action)=> {
+        events.push(name);
+        action();
+        if(fail===name){fail=null;throw Error("simulated lost response: "+name);}
+    };
+    return {
+        events,state,
+        async readState(){return structuredClone(state)},
+        async createDraft(c){mutation("draft",()=>state.drafts=[{version:c.version,source:c.source}])},
+        async verifyDraft(p){assert.equal(state.drafts[0].version,p.version);events.push("verify-draft")},
+        async verifyNpmIfPresent(p){return npmVersion===p.version},
+        verifyPublishSource(){},
+        async publishNpmNext(p){mutation("npm-next",()=>{npmVersion=p.version;state.npmNext=p.version})},
+        async verifyNpm(p){assert.equal(npmVersion,p.version);events.push("verify-npm")},
+        async publishGitHub(p){mutation("github",()=>{state.published={...p,immutable:true};state.drafts=[]})},
+        async verifyPublished(p){assert.equal(state.published.immutable,true);assert.equal(state.published.version,p.version);events.push("verify-github")},
+        async promoteNpmLatest(p){mutation("npm-latest",()=>{assert.equal(state.npmNext,p.version);state.npmLatest=p.version})},
+        async removeNpmNext(p){mutation("cleanup",()=>{assert.equal(state.npmNext,p.version);state.npmNext=null})},
+    };
+}
+test("prepare-only creates and verifies draft; no npm/GH publish",async()=>{
+    const adapter=fakeAdapter();assert.equal(await publishSequence(adapter,candidate,{prepareOnly:true}),"draft-ready");
+    assert.deepEqual(adapter.events,["draft","verify-draft"]);
+});
+for(const fault of ["draft","npm-next","github","npm-latest","cleanup"]) test(`lost response after ${fault} recovers same exact version and does not duplicate irreversible writes`,async()=>{
+    const adapter=fakeAdapter({failure:fault});
+    await assert.rejects(publishSequence(adapter,candidate),/simulated lost response/);
+    const newCandidate={version:"2.0.0",source:"c".repeat(40)};
+    const result=await publishSequence(adapter,fault==="cleanup"?null:newCandidate);
+    assert.ok(["reconciled","no-release"].includes(result));
+    assert.equal(adapter.state.published.version,"1.3.0");
+    assert.equal(adapter.state.npmLatest,"1.3.0");
+    assert.equal(adapter.state.npmNext,null);
+    for(const action of ["draft","npm-next","github","npm-latest","cleanup"]) assert.equal(adapter.events.filter(x=>x===action).length,1);
+});
+
+
+test("exact signed main-push Quality admission, no external calls",async()=>{
+    const {verifySource}=await import("./release.mjs");
+    const quality={path:".github/workflows/quality.yaml",head_sha:source,head_branch:"main",event:"push",status:"completed",conclusion:"success",head_repository:{full_name:"tanguylegazon/custom-css"}};
+    const commit={sha:source,commit:{verification:{verified:true,reason:"valid"}}};
+    const api=(endpoint)=>{
+        if(endpoint.includes("/commits/"))return commit;
+        if(endpoint.includes("/git/ref/heads/main"))return {object:{sha:source}};
+        if(endpoint.includes("/actions/workflows/"))return {workflow_runs:[quality]};
+        throw Error("Unexpected API fixture");
+    };
+    assert.doesNotThrow(()=>verifySource(source,{tip:true,api}));
+    for(const [key,value] of Object.entries({path:"other.yaml",head_sha:nextSource,head_branch:"other",event:"pull_request",status:"in_progress",conclusion:"failure",head_repository:{full_name:"other/repo"}})){
+        const old=quality[key];quality[key]=value;
+        assert.throws(()=>verifySource(source,{tip:true,api}),/Quality/);
+        quality[key]=old;
+    }
+    commit.commit.verification.verified=false;
+    assert.throws(()=>verifySource(source,{tip:true,api}),/signature/);
+    commit.commit.verification.verified=true;
+    commit.commit.verification.reason="unknown_key";
+    assert.throws(()=>verifySource(source,{tip:true,api}),/valid/);
+});
+
+test("release manifest rejects modified bytes and GitHub/npm CSS mismatch",async()=>{
+    const {verifyAssetDirectory}=await import("./release.mjs");
+    const {execFileSync}=await import("node:child_process");
+    const {readdirSync}=await import("node:fs");
+    const root=mkdtempSync(join(tmpdir(),"css-artifact-test-"));
+    try{
+        const dist=join(root,"dist"),out=join(root,"out");
+        mkdirSync(dist);mkdirSync(out);
+        for(const name of ["custom.min.css","LICENSE","THIRD-PARTY-LICENSES.md"]) {
+            const value=name==="custom.min.css"?"body{color:black}":"MIT fixture";
+            writeFileSync(join(dist,name),value);writeFileSync(join(out,name),value);
+        }
+        const readme=join(root,"README.md");writeFileSync(readme,"# Test\n");
+        packNpm({version:"1.0.0",distribution:dist,readme,destination:out});
+        execFileSync("tar",["-czf",join(out,"custom-css.tar.gz"),"-C",dist,"custom.min.css","LICENSE","THIRD-PARTY-LICENSES.md"]);
+        const manifest=()=>{
+            const hash=b=>createHash("sha256").update(b).digest("hex");
+            const contents=readdirSync(out).filter(n=>n!=="SHA256SUMS").sort().map(n=>`${hash(readFileSync(join(out,n)))}  ${n}\n`).join("");
+            writeFileSync(join(out,"SHA256SUMS"),contents);return hash(Buffer.from(contents));
+        };
+        const digest=manifest();
+        assert.doesNotThrow(()=>verifyAssetDirectory(out,"1.0.0",digest));
+        writeFileSync(join(out,"custom.min.css"),"body{color:red}");
+        assert.throws(()=>verifyAssetDirectory(out,"1.0.0",digest),/manifest contents mismatch/);
+        assert.throws(()=>verifyAssetDirectory(out,"1.0.0",manifest()),/asset bytes differ/);
+    }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("exact own-main distribution witness and artifact, no external calls",async()=>{
+    const {distributionArtifact,verifyDistributionWitness}=await import("./release.mjs");
+    const repo={id:123,full_name:"tanguylegazon/custom-css"};
+    const run={id:456,path:".github/workflows/distribute.yaml",head_sha:source,head_branch:"main",event:"push",status:"completed",conclusion:"success",head_repository:repo,repository:repo};
+    const artifact={id:789,name:"distribution",expired:false,digest:"sha256:"+"d".repeat(64),workflow_run:{id:run.id,head_sha:source,head_branch:"main",head_repository_id:repo.id,repository_id:repo.id}};
+    const api=endpoint=>{
+        if(endpoint.includes("/actions/workflows/"))return {workflow_runs:[run]};
+        if(endpoint.includes("/artifacts?"))return {artifacts:[artifact]};
+        if(endpoint.endsWith("/actions/runs/456"))return run;
+        if(endpoint.endsWith("/actions/artifacts/789"))return artifact;
+        throw Error("Unexpected API fixture");
+    };
+    const witness=await distributionArtifact(source,{api,attempts:1});
+    assert.deepEqual(witness,{runId:456,artifactId:789,digest:artifact.digest});
+    assert.doesNotThrow(()=>verifyDistributionWitness(source,witness,{api}));
+    for(const [key,value] of Object.entries({path:"other.yaml",head_sha:nextSource,head_branch:"other",event:"pull_request",status:"in_progress",conclusion:"failure",head_repository:{...repo,full_name:"fork/custom-css"}})){
+        const old=run[key];run[key]=value;
+        await assert.rejects(distributionArtifact(source,{api,attempts:1}),/unavailable/);
+        run[key]=old;
+    }
+    artifact.expired=true;
+    await assert.rejects(distributionArtifact(source,{api,attempts:1}),/unavailable/);
+    artifact.expired=false;
+    artifact.digest="sha256:"+"e".repeat(64);
+    assert.throws(()=>verifyDistributionWitness(source,witness,{api}),/digest changed/);
+    artifact.workflow_run.head_repository_id=999;
+    await assert.rejects(distributionArtifact(source,{api,attempts:1}),/unavailable/);
+});
+test("Quality pairing waits only a bounded time and ignores PR results",async()=>{
+    const {waitForQuality}=await import("./release.mjs");
+    const quality={path:".github/workflows/quality.yaml",head_sha:source,head_branch:"main",event:"push",status:"in_progress",conclusion:null,head_repository:{full_name:"tanguylegazon/custom-css"}};
+    let calls=0;
+    await waitForQuality(source,{api:()=>{calls++;return {workflow_runs:[calls===2?{...quality,status:"completed",conclusion:"success"}:quality]}},attempts:3,delayMs:0});
+    assert.equal(calls,2);
+    await assert.rejects(waitForQuality(source,{api:()=>({workflow_runs:[{...quality,status:"completed",conclusion:"failure"}]}),attempts:3,delayMs:0}),/did not pass/);
+    await assert.rejects(waitForQuality(source,{api:()=>({workflow_runs:[{...quality,event:"pull_request",status:"completed",conclusion:"success"}]}),attempts:2,delayMs:0}),/has not completed/);
+});
+
+test("a stale precomputed candidate cannot advance a changed stable release",async()=>{
+    const adapter=fakeAdapter({initial:{published:{...published,version:"1.2.4"},npmLatest:"1.2.4",drafts:[],npmNext:null}});
+    await assert.rejects(publishSequence(adapter,candidate),/baseline changed/);
+    assert.deepEqual(adapter.events,[]);
+});
+
+test("npm provenance source must match the exact push/workflow context",async()=>{
+    const {assertNpmPublishSource}=await import("./release.mjs");
+    const env={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"tanguylegazon/custom-css",
+        GITHUB_REF:"refs/heads/main",GITHUB_WORKFLOW_REF:"tanguylegazon/custom-css/.github/workflows/release.yaml@refs/heads/main",
+        GITHUB_EVENT_NAME:"push",GITHUB_SHA:source,GITHUB_WORKFLOW_SHA:source};
+    assert.doesNotThrow(()=>assertNpmPublishSource(source,env));
+    assert.doesNotThrow(()=>assertNpmPublishSource(source,{...env,GITHUB_EVENT_NAME:"workflow_dispatch"}));
+    for(const [key,value] of Object.entries({GITHUB_SHA:nextSource,GITHUB_WORKFLOW_SHA:nextSource,GITHUB_EVENT_NAME:"workflow_run",
+        GITHUB_REF:"refs/heads/other",GITHUB_REPOSITORY:"fork/custom-css",GITHUB_WORKFLOW_REF:"tanguylegazon/custom-css/.github/workflows/other.yaml@refs/heads/main"})){
+        assert.throws(()=>assertNpmPublishSource(source,{...env,[key]:value}));
+    }
+});
+test("mismatched event cannot first publish older pending npm version",async()=>{
+    const adapter=fakeAdapter();
+    adapter.verifyPublishSource=()=>{throw Error("mismatched provenance source")};
+    await assert.rejects(publishSequence(adapter,candidate),/mismatched provenance source/);
+    assert.deepEqual(adapter.events,["draft","verify-draft"]);
+    assert.equal(adapter.state.npmNext,null);
+    assert.equal(adapter.state.published.version,"1.2.3");
+});
+test("already-present exact npm next may recover from a later event",async()=>{
+    const adapter=fakeAdapter({failure:"npm-next"});
+    await assert.rejects(publishSequence(adapter,candidate),/simulated lost response/);
+    adapter.verifyPublishSource=()=>{throw Error("must not attempt second npm publish from different source")};
+    assert.equal(await publishSequence(adapter), "reconciled");
+    assert.equal(adapter.state.npmLatest,"1.3.0");
+    assert.equal(adapter.events.filter(x=>x==="npm-next").length,1);
+});
+
+test("official verified audit result qualifies exact package, tarball and source only",async()=>{
+    const {assertVerifiedProvenance}=await import("./release.mjs");
+    const bytes=Buffer.from("exact verified tarball");
+    const digest=createHash("sha512").update(bytes).digest("hex");
+    const statement={_type:"https://in-toto.io/Statement/v1",predicateType:"https://slsa.dev/provenance/v1",
+        subject:[{name:"pkg:npm/%40tanguylegazon/custom-css@1.2.3",digest:{sha512:digest}}],
+        predicate:{buildDefinition:{buildType:"https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+            externalParameters:{workflow:{ref:"refs/heads/main",repository:"https://github.com/tanguylegazon/custom-css",path:".github/workflows/release.yaml"}},
+            resolvedDependencies:[{uri:"git+https://github.com/tanguylegazon/custom-css@refs/heads/main",digest:{gitCommit:source}}]}}};
+    const report={
+        invalid:[],missing:[],verified:[{name:"@tanguylegazon/custom-css",version:"1.2.3",registry:"https://registry.npmjs.org/",
+            attestationBundles:[{predicateType:statement.predicateType,bundle:{dsseEnvelope:{payloadType:"application/vnd.in-toto+json",payload:""}}}]}]
+    };
+    const options={version:"1.2.3",source,bytes};
+    const update=()=>{report.verified[0].attestationBundles[0].bundle.dsseEnvelope.payload=Buffer.from(JSON.stringify(statement)).toString("base64")};
+    update();
+    assert.equal(assertVerifiedProvenance(report,options),true);
+    assert.throws(()=>assertVerifiedProvenance(report,{...options,source:nextSource}),/source differs/);
+    assert.throws(()=>assertVerifiedProvenance(report,{...options,bytes:Buffer.from("wrong")}),/digest differs/);
+    statement.predicate.buildDefinition.externalParameters.workflow.path=".github/workflows/other.yaml";update();
+    assert.throws(()=>assertVerifiedProvenance(report,options),/workflow differs/);
+    report.invalid.push("invalid");assert.throws(()=>assertVerifiedProvenance(report,options),/invalid signatures/);
+    assert.throws(()=>assertVerifiedProvenance({invalid:[],missing:[],verified:[]},options),/Expected one/);
+    assert.throws(()=>assertVerifiedProvenance({invalid:[],missing:["missing"],verified:[]},{version:"1.0.0",source,bytes,allowBootstrap:true}),/missing registry signatures/);
+    assert.equal(assertVerifiedProvenance({invalid:[],missing:[],verified:[]},{version:"1.0.0",source,bytes,allowBootstrap:true}),false);
+    assert.throws(()=>assertVerifiedProvenance({invalid:[],missing:[],verified:[]},{...options,allowBootstrap:true}),/Expected one/);
+});
