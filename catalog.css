@@ -247,10 +247,11 @@ main {
     margin-block-start: 2rem;
 }
 
-.table-examples caption {
-    padding-block-end: .5rem;
-    color: var(--color-text);
-    font-weight: 600;
+.table-examples h4 {
+    margin-block-end: .5rem;
+    font-size: 1rem;
+    line-height: inherit;
+    letter-spacing: normal;
     text-align: start;
 }
 
