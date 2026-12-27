@@ -790,23 +790,38 @@ test("heading hierarchy and constrained steppers preserve enlarged text", async 
             const outer = element.getBoundingClientRect();
             const input = element.querySelector("input");
             const style = getComputedStyle(input);
-            const textWidth = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            const textWidth = input.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+                - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+            const context = document.createElement("canvas").getContext("2d");
+            context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            const valueWidth = Math.max(context.measureText(input.value).width, context.measureText(input.max).width);
             return {
                 textWidth,
+                valueWidth,
                 childrenFit: [...element.children].every(child => {
                     const rect = child.getBoundingClientRect();
                     return rect.left >= outer.left - 1 && rect.right <= outer.right + 1;
                 }),
             };
         });
-        return {headingSizes, bodySize, steppers, documentFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth};
+        const root = document.documentElement;
+        const overflow = [...document.querySelectorAll("body *")].filter(element => {
+            const rect = element.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && (rect.left < -1 || rect.right > root.clientWidth + 1)
+                && !element.closest(".table-scroll, pre, [hidden], [popover], .theme-switch-menu");
+        }).slice(0, 20).map(element => {
+            const rect = element.getBoundingClientRect();
+            return {tag: element.tagName, class: typeof element.className === "string" ? element.className : "", left: rect.left, right: rect.right};
+        });
+        return {headingSizes, bodySize, steppers, documentFits: root.scrollWidth <= root.clientWidth, width: root.clientWidth, scrollWidth: root.scrollWidth, overflow};
     });
     expect(geometry.bodySize).toBe(32);
     expect(geometry.headingSizes).toEqual([72, 56, 48, 40, 36, 32]);
-    expect(geometry.documentFits).toBe(true);
+    expect(geometry.documentFits, JSON.stringify({width: geometry.width, scrollWidth: geometry.scrollWidth, overflow: geometry.overflow})).toBe(true);
     expect(geometry.steppers.length).toBeGreaterThan(0);
     for (const stepper of geometry.steppers) {
         expect(stepper.childrenFit).toBe(true);
-        expect(stepper.textWidth).toBeGreaterThan(0);
+        expect(stepper.valueWidth).toBeGreaterThan(0);
+        expect(stepper.textWidth).toBeGreaterThanOrEqual(stepper.valueWidth - 1);
     }
 });
