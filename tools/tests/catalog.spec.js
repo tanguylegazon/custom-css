@@ -397,6 +397,78 @@ test("callout icons retain their supplied size and rounded controls have concent
     })).toBe(true);
 });
 
+test("optional callout icons align with the first line at any supplied size", async ({page}) => {
+    await page.setViewportSize({width: 320, height: 900});
+    const result = await page.locator("#callouts").evaluate(examples => {
+        const sample = examples.querySelector(".callout-variants .callout");
+        const plain = document.createElement("div");
+        plain.className = "callout";
+        const plainHeading = document.createElement("h4");
+        plainHeading.textContent = "Plain heading";
+        plain.append(plainHeading);
+        examples.append(plain);
+        const plainDisplay = getComputedStyle(plainHeading).display;
+        plain.remove();
+
+        const cases = [];
+        for (const size of [16, 18, 20]) {
+            for (const custom of [false, true]) {
+                for (const direction of ["ltr", "rtl"]) {
+                    for (const wrapped of [false, true]) {
+                        const callout = sample.cloneNode(true);
+                        callout.dir = direction;
+                        callout.style.maxInlineSize = "15rem";
+                        const heading = callout.querySelector("h4");
+                        const icon = heading.querySelector("svg");
+                        const text = heading.querySelector("span");
+                        icon.setAttribute("width", String(size));
+                        icon.setAttribute("height", String(size));
+                        text.textContent = "First line";
+                        if (wrapped) text.append(document.createElement("br"), "Second line");
+                        if (custom) {
+                            heading.style.fontFamily = "ui-monospace, monospace";
+                            heading.style.fontSize = "20px";
+                            heading.style.lineHeight = "1.85";
+                        }
+                        examples.append(callout);
+                        const iconRect = icon.getBoundingClientRect();
+                        const textRect = text.getBoundingClientRect();
+                        const lineHeight = parseFloat(getComputedStyle(text).lineHeight);
+                        cases.push({
+                            size,
+                            custom,
+                            direction,
+                            wrapped,
+                            width: iconRect.width,
+                            height: iconRect.height,
+                            lineHeight,
+                            textHeight: textRect.height,
+                            centerOffset: iconRect.top + iconRect.height / 2 - (textRect.top + lineHeight / 2),
+                            order: direction === "rtl" ? iconRect.left >= textRect.right - .1
+                                : iconRect.right <= textRect.left + .1,
+                            fits: callout.scrollWidth <= callout.clientWidth + 1,
+                        });
+                        callout.remove();
+                    }
+                }
+            }
+        }
+        return {plainDisplay, cases};
+    });
+    expect(result.plainDisplay).toBe("block");
+    expect(result.cases).toHaveLength(24);
+    for (const size of result.cases) {
+        expect(size.width, JSON.stringify(size)).toBeCloseTo(size.size, 1);
+        expect(size.height, JSON.stringify(size)).toBeCloseTo(size.size, 1);
+        expect(Math.abs(size.centerOffset), JSON.stringify(size)).toBeLessThan(.2);
+        expect(size.order, JSON.stringify(size)).toBe(true);
+        expect(size.fits, JSON.stringify(size)).toBe(true);
+        if (size.wrapped) expect(size.textHeight).toBeGreaterThan(size.lineHeight * 1.5);
+        else expect(size.textHeight).toBeCloseTo(size.lineHeight, 1);
+        if (size.custom) expect(size.lineHeight).toBeCloseTo(37, 1);
+    }
+});
+
 test("forced colors retain readable callouts and their boundary", async ({page, browserName}) => {
     test.skip(browserName !== "chromium", "Forced-colors emulation is qualified in Chromium.");
     await page.emulateMedia({forcedColors: "active"});
