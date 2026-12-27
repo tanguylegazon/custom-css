@@ -508,7 +508,7 @@ test("containers opt in to a fluid content width and consistent gutters", async 
                 <div class="container full" data-probe="full"></div>
                 <div class="container" data-probe="custom" style="--container-max:50rem;--container-gutter:2rem"></div>
                 <div class="container" data-probe="parent">
-                    <div class="container narrow" data-probe="nested" style="--container-gutter:0"></div>
+                    <div class="container narrow" data-probe="nested" style="--container-gutter:0rem"></div>
                 </div>
             `;
             document.body.append(fixture);

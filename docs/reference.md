@@ -334,12 +334,13 @@ With the default border-box sizing, the maximum outer width is the content width
 plus the two gutters. Vertical spacing is independent of the container.
 
 The normal and narrow limits use `--content-width` and `--content-width-narrow`;
-`--container-gutter` controls the padding. A particular container can override
+`--container-gutter` controls the padding (use a length, including `0rem` for zero).
+A particular container can override
 `--container-max` when its content needs a different limit.
 
 Choose one container for each layout region. If intentionally nesting a container
 inside a region that already provides the gutters, set its local
-`--container-gutter: 0` to avoid adding them twice. A full container fills its
+`--container-gutter: 0rem` to avoid adding them twice. A full container fills its
 containing block, not necessarily the viewport.
 
 Bare `main`, headings, paragraphs, list items, description details and quotations
