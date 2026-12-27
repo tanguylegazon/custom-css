@@ -247,6 +247,21 @@ main {
     margin-block-start: 2rem;
 }
 
+.callout-variants {
+    margin-block-start: 1.5rem;
+}
+
+.callout-variant {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    gap: .5rem;
+}
+
+.callout-actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
 .spec-field {
     display: grid;
     gap: .5rem;
