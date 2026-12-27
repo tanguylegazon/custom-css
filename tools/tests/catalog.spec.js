@@ -1,4 +1,6 @@
 import {test, expect} from "@playwright/test";
+import {APCAcontrast, sRGBtoY} from "apca-w3";
+import {converter} from "culori";
 
 const diagnostics = new WeakMap();
 
@@ -276,4 +278,92 @@ test("narrow viewport keeps controls within the page", async ({page}, testInfo) 
         body: await page.screenshot({fullPage: true, animations: "disabled"}),
         contentType: "image/png",
     });
+});
+
+const rgb = converter("rgb");
+const luminance = color => {
+    const {r, g, b} = rgb(color);
+    return sRGBtoY([r, g, b].map(channel => Math.max(0, Math.min(255, channel * 255))));
+};
+const contrast = (text, background) => Math.abs(APCAcontrast(luminance(text), luminance(background)));
+
+test("callouts use six accessible tones with static semantics", async ({page}, testInfo) => {
+    const examples = page.locator("#callouts");
+    const callouts = examples.locator(".callout");
+    await expect(callouts).toHaveCount(6);
+    await expect(examples.locator('[role="alert"], [aria-live]')).toHaveCount(0);
+    const colors = await callouts.evaluateAll(elements => elements.map(element => {
+        const link = document.createElement("a");
+        link.href = "#installation";
+        link.textContent = "Details";
+        element.append(link);
+        const style = getComputedStyle(element);
+        const result = {
+            background: style.backgroundColor,
+            text: getComputedStyle(element.querySelector("p")).color,
+            accent: style.borderInlineStartColor,
+            link: getComputedStyle(link).color,
+            underline: getComputedStyle(link).textDecorationLine,
+        };
+        link.remove();
+        return result;
+    }));
+    expect(new Set(colors.map(color => color.accent)).size).toBe(6);
+    for (const {background, text, accent, link, underline} of colors) {
+        expect(contrast(text, background)).toBeGreaterThanOrEqual(85);
+        expect(contrast(link, background)).toBeGreaterThanOrEqual(75);
+        expect(contrast(accent, background)).toBeGreaterThanOrEqual(55);
+        expect(underline).toContain("underline");
+    }
+
+    const neutral = callouts.first();
+    const paragraphs = neutral.locator("p");
+    await expect(paragraphs).toHaveCount(2);
+    expect(await paragraphs.first().evaluate(element => parseFloat(getComputedStyle(element).marginBlockEnd))).toBeGreaterThan(0);
+    await expect(paragraphs.last()).toHaveCSS("margin-block-end", "0px");
+    await expect(neutral.locator("a")).toHaveAttribute("href", "#installation");
+    for (const width of [1280, 390, 320]) {
+        await page.setViewportSize({width, height: 900});
+        await expect.poll(() => callouts.evaluateAll(elements => elements.every(element =>
+            element.scrollWidth <= element.clientWidth + 1
+            && element.getBoundingClientRect().right <= document.documentElement.clientWidth + 1))).toBe(true);
+        await testInfo.attach(`callouts-${width}`, {
+            body: await examples.screenshot({animations: "disabled"}),
+            contentType: "image/png",
+        });
+    }
+
+    await neutral.evaluate(element => {
+        element.dir = "rtl";
+        const text = document.createElement("p");
+        text.textContent = "x".repeat(150);
+        element.append(text);
+    });
+    await expect.poll(() => neutral.evaluate(element => {
+        const style = getComputedStyle(element);
+        return parseFloat(style.borderRightWidth) > parseFloat(style.borderLeftWidth)
+            && element.scrollWidth <= element.clientWidth + 1;
+    })).toBe(true);
+});
+
+test("forced colors retain readable callouts and their boundary", async ({page, browserName}) => {
+    test.skip(browserName !== "chromium", "Forced-colors emulation is qualified in Chromium.");
+    await page.emulateMedia({forcedColors: "active"});
+    expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
+    const states = await page.locator("#callouts .callout").evaluateAll(elements => elements.map(element => {
+        const style = getComputedStyle(element);
+        return {
+            boundary: style.borderInlineStartColor,
+            borderStyle: style.borderInlineStartStyle,
+            foreground: style.color,
+            background: style.backgroundColor,
+            adjustment: style.forcedColorAdjust,
+        };
+    }));
+    for (const state of states) {
+        expect(state.boundary).toBe(state.foreground);
+        expect(state.borderStyle).toBe("solid");
+        expect(state.foreground).not.toBe(state.background);
+        expect(state.adjustment).toBe("auto");
+    }
 });
