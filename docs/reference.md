@@ -224,9 +224,9 @@ The table keeps its existing layout and natural cell wrapping; scrolling depends
 not on a viewport breakpoint.
 
 ```html
-<div class="table-scroll" role="region" tabindex="0" aria-labelledby="deployments-caption">
-    <table>
-        <caption id="deployments-caption">Recent deployments</caption>
+<h3 id="deployments-heading">Recent deployments</h3>
+<div class="table-scroll" role="region" tabindex="0" aria-labelledby="deployments-heading">
+    <table aria-labelledby="deployments-heading">
         <thead><tr><th scope="col">Environment</th><th scope="col">Revision</th></tr></thead>
         <tbody><tr><th scope="row">Production</th><td>7fa83c2</td></tr></tbody>
     </table>
@@ -238,7 +238,10 @@ interactive cells. Keep the table's native semantics. Compact tables that do not
 can use the wrapper without additional focus or ARIA attributes.
 
 If the data needs wider columns, set `--table-scroll-min-width` on its wrapper in the site's stylesheet.
-The default does not impose a minimum width, prevent wrapping or hide native scrollbars. See
+The default does not impose a minimum width, prevent wrapping or hide native scrollbars.
+A subtle edge shade appears only where additional content is available; forced colors fall back to native scrolling.
+Set `--table-scroll-background` to the surrounding surface token if the table is embedded on a different surface.
+See
 [WCAG 2.2 reflow guidance](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) for data tables.
 
 ## Footer
