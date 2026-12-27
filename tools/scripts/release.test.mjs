@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { releaseStep, assertNpmTarball, planRelease, packNpm, publishSequence } from "./release.mjs";
+import { releaseStep, assertNpmTarball, planRelease, packNpm, publishSequence, observeDraft, includeObservedDraft } from "./release.mjs";
 
 const source = "a".repeat(40);
 const nextSource = "b".repeat(40);
@@ -12,6 +12,56 @@ const published = {version:"1.2.3",source,immutable:true};
 const draft = {version:"1.3.0",source:nextSource};
 const candidate={...draft,notes:"Changes",previous:"1.2.3",previousSource:source};
 const cwd = new URL("..", import.meta.url).pathname;
+const draftRow = {id: 42, draft: true, prerelease: false, tag_name: "v1.3.0", target_commitish: nextSource};
+
+test("an exact draft read tolerates a stale list and a delayed asset readback", async () => {
+    const responses = [
+        new Response(null, {status: 404}),
+        Response.json({...draftRow, assets: []}),
+        Response.json({...draftRow, assets: [{name: "custom.min.css"}]}),
+    ];
+    const waits = [];
+    const row = await observeDraft(draftRow.id, candidate, {
+        request: async url => {
+            assert.equal(url, "https://api.github.com/repos/tanguylegazon/custom-css/releases/42");
+            return responses.shift();
+        },
+        wait: async ms => waits.push(ms),
+        ready: observed => observed.assets.length === 1,
+    });
+    assert.deepEqual(waits, [1000, 1000]);
+    assert.deepEqual(includeObservedDraft([], row), [row]);
+    assert.deepEqual(includeObservedDraft([draftRow], row), [row]);
+});
+
+test("draft visibility times out after five exact reads", async () => {
+    let reads = 0;
+    let waits = 0;
+    await assert.rejects(observeDraft(draftRow.id, candidate, {
+        request: async () => {
+            reads++;
+            return new Response(null, {status: 404});
+        },
+        wait: async () => { waits++; },
+    }), /draft 42 did not reach the expected state/);
+    assert.equal(reads, 5);
+    assert.equal(waits, 4);
+});
+
+test("conflicting draft observations halt immediately", async () => {
+    for (const [change, error] of [
+        [{id: 43}, /ID changed/],
+        [{target_commitish: source}, /source changed/],
+        [{tag_name: "v1.4.0"}, /tag changed/],
+        [{draft: false}, /no longer a draft/],
+    ]) {
+        await assert.rejects(observeDraft(draftRow.id, candidate, {
+            request: async () => Response.json({...draftRow, ...change}),
+            wait: async () => assert.fail("Conflicting identities must not be retried"),
+        }), error);
+        assert.throws(() => includeObservedDraft([{...draftRow, ...change}], draftRow), error);
+    }
+});
 
 test("empty registries plan first release",()=>assert.deepEqual(releaseStep({}),{action:"plan",previous:null}));
 test("synced stable release plans next version",()=>assert.deepEqual(releaseStep({published,npmLatest:"1.2.3"}),{action:"plan",previous:"1.2.3"}));

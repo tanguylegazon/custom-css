@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { appendFileSync, copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 import semver from "semver";
 
 export const packageName = "@tanguylegazon/custom-css";
@@ -198,6 +199,58 @@ const ghJson = endpoint => JSON.parse(command("gh", ["api", endpoint]));
 const gh = (...args) => command("gh", [...args, "--repo", repository], {stdio: ["ignore", "pipe", "inherit"]});
 const npm = (...args) => command("npm", [...args, "--registry", npmOrigin], {stdio: ["ignore", "pipe", "inherit"]});
 const tag = version => `v${requireVersion(version)}`;
+const releasesPath = `/repos/${repository}/releases`;
+
+function releaseRequest(url, options = {}) {
+    assert.ok(process.env.GH_TOKEN, "GitHub release API requires GH_TOKEN");
+    return fetch(url, {
+        method: options.method,
+        body: options.body,
+        headers: {
+            authorization: `Bearer ${process.env.GH_TOKEN}`,
+            accept: "application/vnd.github+json",
+            "content-type": options.contentType ?? "application/json",
+            "cache-control": "no-cache",
+        },
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+    });
+}
+
+function assertDraftIdentity(row, candidate, id = row.id) {
+    assert.ok(Number.isSafeInteger(id) && id > 0, "Invalid GitHub draft ID");
+    assert.equal(row.id, id, "GitHub draft ID changed");
+    assert.equal(row.draft, true, "GitHub release is no longer a draft");
+    assert.equal(row.tag_name, tag(candidate.version), "GitHub draft tag changed");
+    assert.equal(row.target_commitish, candidate.source, "GitHub draft source changed");
+    assert.equal(row.prerelease, false, "Unexpected GitHub prerelease");
+}
+
+export async function observeDraft(id, candidate, {
+    request = releaseRequest, wait = delay, ready = () => true,
+} = {}) {
+    assert.ok(Number.isSafeInteger(id) && id > 0, "Invalid GitHub draft ID");
+    const url = `https://api.github.com${releasesPath}/${id}`;
+    for (let attempt = 0; attempt < 5; attempt++) {
+        if (attempt) await wait(1000);
+        const response = await request(url);
+        if (response.status === 404) continue;
+        assert.equal(response.status, 200, `Could not read GitHub draft ${id}`);
+        const row = await response.json();
+        assertDraftIdentity(row, candidate, id);
+        if (ready(row)) return row;
+    }
+    throw Error(`GitHub draft ${id} did not reach the expected state; rerun when the existing draft is visible`);
+}
+
+export function includeObservedDraft(rows, draft) {
+    const matches = rows.filter(row => row.id === draft.id || row.tag_name === draft.tag_name);
+    assert.ok(matches.length <= 1, "Ambiguous GitHub draft");
+    if (matches.length) assertDraftIdentity(matches[0], {
+        version: draft.tag_name.slice(1), source: draft.target_commitish,
+    }, draft.id);
+    return [...rows.filter(row => row.id !== draft.id), draft];
+}
 
 function ensureTagAbsent(version) {
     assert.equal(command("git",["ls-remote","--tags","origin",`refs/tags/${tag(version)}`]).trim(),"","A tag already exists without the candidate release");
@@ -239,8 +292,7 @@ async function npmPackument() {
     return result;
 }
 
-async function registryState() {
-    const rows = releaseRows();
+async function registryState(rows = releaseRows()) {
     const drafts = rows.filter(r => r.draft).map(r => {
         assert.ok(r.tag_name.startsWith("v") && !r.prerelease,"Unexpected draft version");
         return {version: requireVersion(r.tag_name.slice(1)), source: r.target_commitish};
@@ -501,14 +553,14 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
     verifyAssetDirectory(directory,plan.version,expectedManifest);
     const target={version:plan.version,source:plan.source};
     const packageFile=join(directory,`tanguylegazon-custom-css-${plan.version}.tgz`);
-    let oidcPublication=false,audited=false;
+    let oidcPublication=false,audited=false,createdDraftId;
     const exact = candidate => assert.deepEqual(candidate,target,"Release plan changed");
+    const readState = async () => createdDraftId === undefined
+        ? registryState()
+        : registryState(includeObservedDraft(releaseRows(), await observeDraft(createdDraftId, target)));
     const draftCheck=(row,candidate)=>{
         exact(candidate);
-        assert.equal(row.draft,true);
-        assert.equal(row.tag_name,tag(candidate.version));
-        assert.equal(row.target_commitish,candidate.source);
-        assert.equal(row.prerelease,false);
+        assertDraftIdentity(row,candidate);
         const existing=command("git",["ls-remote","--tags","origin",`refs/tags/${tag(candidate.version)}`]).trim();
         if(existing)assert.equal(resolveTag(candidate.version),candidate.source,"Draft tag moved");
     };
@@ -542,7 +594,7 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
         return true;
     }
     return {
-        readState: registryState,
+        readState,
         async createDraft(candidate){
             const {version,source,notes}=candidate;
             exact({version,source});
@@ -552,26 +604,43 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
             assert.equal(current.published?.source??null,plan.previousSource,"Published source changed after release planning");
             verifySource(source);
             ensureTagAbsent(version);
-            const notesFile=join(mkdtempSync(join(tmpdir(),"css-release-notes-")),"notes.md");
-            try{
-                writeFileSync(notesFile,notes??"");
-                gh("release","create",tag(version),"--draft","--target",source,"--title",tag(version),"--notes-file",notesFile);
-            }finally{rmSync(dirname(notesFile),{recursive:true,force:true});}
+            const unconfirmed = "GitHub draft creation was not confirmed; check for an existing draft before retrying";
+            const response = await releaseRequest(`https://api.github.com${releasesPath}`, {
+                method: "POST",
+                body: JSON.stringify({
+                    tag_name: tag(version), target_commitish: source, name: tag(version),
+                    body: notes ?? "", draft: true, prerelease: false,
+                }),
+            }).catch(cause => { throw Error(unconfirmed, {cause}); });
+            assert.equal(response.status, 201, unconfirmed);
+            const row = await response.json();
+            assertDraftIdentity(row, candidate);
+            createdDraftId = row.id;
         },
         async verifyDraft(candidate){
             exact(candidate);verifySource(candidate.source);
-            let row=findRelease(candidate.version);draftCheck(row,candidate);
+            const row = createdDraftId === undefined
+                ? findRelease(candidate.version) : await observeDraft(createdDraftId, candidate);
+            draftCheck(row,candidate);
             // Retry may follow an interrupted upload. Only missing assets may be attached.
             for(const name of checkAssets(row,{allowMissing:true})) {
-                gh("release","upload",tag(candidate.version),join(directory,name));
+                const url = `https://uploads.github.com${releasesPath}/${row.id}/assets?name=${encodeURIComponent(name)}`;
+                const response = await releaseRequest(url, {
+                    method: "POST", contentType: "application/octet-stream", body: readFileSync(join(directory,name)),
+                });
+                assert.equal(response.status, 201, `Could not upload ${name} to GitHub draft ${row.id}`);
+                await response.body?.cancel();
             }
-            row=findRelease(candidate.version);draftCheck(row,candidate);checkAssets(row);
+            const verified = await observeDraft(row.id, candidate, {
+                ready: observed => checkAssets(observed, {allowMissing:true}).length === 0,
+            });
+            draftCheck(verified,candidate);
         },
         verifyNpmIfPresent,
         verifyPublishSource(candidate){exact(candidate);assertNpmPublishSource(candidate.source);},
         async publishNpmNext(candidate){
             exact(candidate);
-            const state=await registryState();
+            const state=await readState();
             assert.equal(releaseStep(state).action,"resume-draft");
             assert.equal(state.npmNext,null,"Do not overwrite an existing next tag");
             assert.equal(await verifyNpmIfPresent(candidate),false);
@@ -585,9 +654,17 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
         async publishGitHub(candidate){
             exact(candidate);
             verifySource(candidate.source);
-            const row=findRelease(candidate.version);draftCheck(row,candidate);checkAssets(row);
+            const row = createdDraftId === undefined
+                ? findRelease(candidate.version) : await observeDraft(createdDraftId, candidate);
+            draftCheck(row,candidate);checkAssets(row);
             assert.equal(await verifyNpmIfPresent(candidate),true);
-            gh("release","edit",tag(candidate.version),"--draft=false","--latest");
+            const response = await releaseRequest(`https://api.github.com${releasesPath}/${row.id}`, {
+                method: "PATCH",
+                body: JSON.stringify({draft: false, make_latest: "true"}),
+            });
+            assert.equal(response.status, 200, `Could not publish GitHub draft ${row.id}`);
+            await response.body?.cancel();
+            createdDraftId = undefined;
         },
         async verifyPublished(candidate){
             exact(candidate);
