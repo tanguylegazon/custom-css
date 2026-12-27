@@ -86,27 +86,56 @@
         margin-block-end: 0;
     }
 
-    @supports (background-attachment: local) and (color: color-mix(in oklab, black, transparent)) {
-        .table-scroll {
-            --table-scroll-background: var(--color-bg);
-            --table-scroll-edge: color-mix(in oklab, var(--color-text) 7%, transparent);
-            background-color: var(--table-scroll-background);
-            /* Local covers conceal the fixed edge shades at the scroll limits. */
-            background-image:
-                linear-gradient(to right, var(--table-scroll-background) 0 1rem, transparent),
-                linear-gradient(to left, var(--table-scroll-background) 0 1rem, transparent),
-                linear-gradient(to right, var(--table-scroll-edge), transparent),
-                linear-gradient(to left, var(--table-scroll-edge), transparent);
-            background-position: left center, right center, left center, right center;
-            background-size: 2rem 100%, 2rem 100%, 1rem 100%, 1rem 100%;
-            background-repeat: no-repeat;
-            background-attachment: local, local, scroll, scroll;
-        }
-    }
-
-    @media (forced-colors: active) {
-        .table-scroll {
-            background: none;
+    @media (forced-colors: none) {
+        @supports (container-type: scroll-state) {
+            .table-scroll {
+                /* Keep the sticky edges in the same track as the native table. */
+                display: grid;
+                grid-template-columns: minmax(min-content, 1fr);
+                container-type: scroll-state;
+                container-name: table-scroll;
+            }
+            .table-scroll > table {
+                grid-area: 1 / 1;
+                inline-size: auto;
+            }
+            .table-scroll::before,
+            .table-scroll::after {
+                content: "";
+                grid-area: 1 / 1;
+                position: sticky;
+                align-self: stretch;
+                inline-size: .75rem;
+                pointer-events: none;
+                z-index: 1;
+                opacity: 0;
+            }
+            .table-scroll::before {
+                justify-self: start;
+                inset-inline-start: 0;
+                background: linear-gradient(to right, var(--table-scroll-background, var(--color-bg)), transparent);
+            }
+            .table-scroll::after {
+                justify-self: end;
+                inset-inline-end: 0;
+                background: linear-gradient(to left, var(--table-scroll-background, var(--color-bg)), transparent);
+            }
+            .table-scroll:dir(rtl)::before {
+                background: linear-gradient(to left, var(--table-scroll-background, var(--color-bg)), transparent);
+            }
+            .table-scroll:dir(rtl)::after {
+                background: linear-gradient(to right, var(--table-scroll-background, var(--color-bg)), transparent);
+            }
+            @container table-scroll scroll-state(scrollable: inline-start) {
+                .table-scroll::before {
+                    opacity: 1;
+                }
+            }
+            @container table-scroll scroll-state(scrollable: inline-end) {
+                .table-scroll::after {
+                    opacity: 1;
+                }
+            }
         }
     }
 
