@@ -72,6 +72,10 @@
         border-radius: calc(var(--radius-rounded) + var(--overlay-padding));
     }
 
+    .callout.rounded:not(.rounded-full) {
+        border-radius: calc(var(--radius-rounded) + var(--callout-padding));
+    }
+
     .hidden {
         display: none !important;
     }
