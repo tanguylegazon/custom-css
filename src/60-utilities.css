@@ -4,6 +4,22 @@
  */
 
 @layer utilities {
+    .container {
+        --container-max: var(--content-width);
+        inline-size: 100%;
+        max-inline-size: calc(var(--container-max) + 2 * var(--container-gutter));
+        margin-inline: auto;
+        padding-inline: var(--container-gutter);
+    }
+
+    .container.narrow {
+        --container-max: var(--content-width-narrow);
+    }
+
+    .container.full {
+        max-inline-size: none;
+    }
+
     .small, .sm {
         --control-height: 2.5em;
         font-size: var(--font-size-sm);

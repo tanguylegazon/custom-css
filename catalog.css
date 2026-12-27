@@ -12,13 +12,6 @@ body {
     container-type: inline-size;
 }
 
-main {
-    inline-size: calc(100% - 2.5rem);
-    max-inline-size: 75rem;
-    margin-inline: auto;
-    padding-block: 0;
-}
-
 .catalog-header {
     --navbar-expanded-width: 100cqw;
     --navbar-expanded-margin: calc(50% - 50cqw);
@@ -103,10 +96,6 @@ main {
 
 .panel {
     padding-block: clamp(2.5rem, 5vw, 4rem);
-}
-
-#installation > p {
-    max-inline-size: none;
 }
 
 .panel-head {
@@ -364,12 +353,7 @@ main {
     font-size: clamp(1.5rem, 1.2rem + .8vw, 2.25rem);
 }
 
-.reading-card p {
-    max-inline-size: 48ch;
-}
-
 .reading-card blockquote {
-    max-inline-size: 36ch;
     margin-block: 1.5rem 2rem;
 }
 

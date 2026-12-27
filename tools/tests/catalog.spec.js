@@ -471,7 +471,7 @@ test("optional callout icons align with the first line at any supplied size", as
 
 test("forced colors retain readable callouts and their boundary", async ({page, browserName}) => {
     test.skip(browserName !== "chromium", "Forced-colors emulation is qualified in Chromium.");
-    await page.emulateMedia({forcedColors: "active"});
+    await page.emulateMedia({forcedColors: "active", reducedMotion: "no-preference"});
     expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
     const states = await page.locator("#callouts .callout").evaluateAll(elements => elements.map(element => {
         const style = getComputedStyle(element);
@@ -492,6 +492,7 @@ test("forced colors retain readable callouts and their boundary", async ({page, 
 });
 
 test("native tables scroll only within their available container", async ({page}, testInfo) => {
+    await page.emulateMedia({reducedMotion: "no-preference"});
     const examples = page.locator("#tables");
     const wide = examples.getByRole("region", {name: "Recent deployments"});
     const table = wide.getByRole("table", {name: "Recent deployments"});
@@ -502,7 +503,7 @@ test("native tables scroll only within their available container", async ({page}
     await expect(table.getByRole("cell", {name: "Web application"})).toHaveCSS("white-space", "normal");
     await expect(wide).toHaveAttribute("tabindex", "0");
     await expect(wide).toHaveCSS("overflow-x", "auto");
-    const hasEdgeFade = await page.evaluate(() => CSS.supports("container-type", "scroll-state"));
+    const hasEdgeFade = await page.evaluate(() => CSS.supports("animation-timeline", "scroll(nearest inline)") && CSS.supports("animation-range", "1px 2px"));
     const edges = locator => locator.evaluate(element => [
         getComputedStyle(element, "::before").opacity,
         getComputedStyle(element, "::after").opacity,
@@ -523,7 +524,7 @@ test("native tables scroll only within their available container", async ({page}
         await expectEdges(wide, "0", width === 1280 ? "0" : "1");
         await expectEdges(compact, "0", "0");
         await testInfo.attach(`tables-${width}`, {
-            body: await examples.screenshot({animations: "disabled"}),
+            body: await examples.screenshot({animations: "allow"}),
             contentType: "image/png",
         });
     }
@@ -539,7 +540,7 @@ test("native tables scroll only within their available container", async ({page}
     await wide.evaluate(element => { element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2; });
     await expectEdges(wide, "1", "1");
     await testInfo.attach("tables-320-middle", {
-        body: await examples.screenshot({animations: "disabled"}),
+        body: await examples.screenshot({animations: "allow"}),
         contentType: "image/png",
     });
     await wide.evaluate(element => { element.scrollLeft = element.scrollWidth; });
@@ -553,11 +554,11 @@ test("native tables scroll only within their available container", async ({page}
     })).toBe(true);
     await expect.poll(pageOverflow).toBeLessThanOrEqual(1);
     await testInfo.attach("tables-320-scrolled", {
-        body: await examples.screenshot({animations: "disabled"}),
+        body: await examples.screenshot({animations: "allow"}),
         contentType: "image/png",
     });
 
-    // Resolve the new layout direction before setting the logical start.
+    // Runtime direction change: native scrolling and the logical timeline.
     await wide.evaluate(element => { element.dir = "rtl"; });
     await expect(wide).toHaveCSS("direction", "rtl");
     await wide.evaluate(element => element.scrollTo({left: 0, behavior: "instant"}));
@@ -601,4 +602,170 @@ test("table scrolling retains visible keyboard focus in forced colors", async ({
     expect(await wrapper.evaluate(element => getComputedStyle(element, "::before").content)).toBe("none");
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => wrapper.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+});
+
+
+test("containers opt in to a fluid content width and consistent gutters", async ({page}) => {
+    for (const width of [320, 390, 1600]) {
+        await page.setViewportSize({width, height: 900});
+        const result = await page.evaluate(() => {
+            const fixture = document.createElement("div");
+            fixture.style.cssText = "position:absolute;inset:0 auto auto 0;inline-size:100%;visibility:hidden";
+            fixture.innerHTML = `
+                <main data-probe="bare">
+                    <h1>Heading</h1><p>Paragraph</p><ul><li>List</li></ul>
+                    <dl><dd>Description</dd></dl><blockquote>Quote</blockquote>
+                </main>
+                <div class="container" data-probe="normal"></div>
+                <div class="container narrow" data-probe="narrow"></div>
+                <div class="container full" data-probe="full"></div>
+                <div class="container" data-probe="custom" style="--container-max:50rem;--container-gutter:2rem"></div>
+                <div class="container" data-probe="parent">
+                    <div class="container narrow" data-probe="nested" style="--container-gutter:0rem"></div>
+                </div>
+            `;
+            document.body.append(fixture);
+            const measure = name => {
+                const element = fixture.querySelector(`[data-probe="${name}"]`);
+                const style = getComputedStyle(element);
+                const rectangle = element.getBoundingClientRect();
+                const start = parseFloat(style.paddingInlineStart);
+                const end = parseFloat(style.paddingInlineEnd);
+                return {width: rectangle.width, x: rectangle.x, content: rectangle.width - start - end, start, end};
+            };
+            const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const available = fixture.getBoundingClientRect().width;
+            const geometry = Object.fromEntries(["bare", "normal", "narrow", "full", "custom", "parent", "nested"].map(name => [name, measure(name)]));
+            const automaticLimits = [...fixture.querySelectorAll("h1,p,li,dd,blockquote")].map(element => getComputedStyle(element).maxInlineSize);
+            fixture.remove();
+            return {root, available, geometry, automaticLimits};
+        });
+        const {root, available, geometry, automaticLimits} = result;
+        const gutter = 1.25 * root;
+        for (const [name, limit] of [["normal", 75 * root], ["narrow", 40 * root], ["full", Infinity], ["custom", 50 * root]]) {
+            const expectedGutter = name === "custom" ? 2 * root : gutter;
+            const content = Math.min(available - 2 * expectedGutter, limit);
+            expect(geometry[name].content).toBeCloseTo(content, 1);
+            expect(geometry[name].start).toBeCloseTo(expectedGutter, 1);
+            expect(geometry[name].end).toBeCloseTo(expectedGutter, 1);
+            expect(geometry[name].x).toBeCloseTo((available - geometry[name].width) / 2, 1);
+        }
+        expect(geometry.bare.width).toBeCloseTo(available, 1);
+        expect(geometry.bare.start).toBe(0);
+        expect(geometry.bare.end).toBe(0);
+        expect(automaticLimits).toEqual(["none", "none", "none", "none", "none"]);
+        expect(geometry.nested.content).toBeCloseTo(Math.min(geometry.parent.content, 40 * root), 1);
+        expect(geometry.nested.start).toBe(0);
+        expect(geometry.nested.end).toBe(0);
+    }
+});
+
+test("table edge fades agree with native geometry in initial LTR and RTL", async ({page, browserName}, testInfo) => {
+    test.skip(browserName !== "chromium", "Raster edge checks are qualified in Chromium.");
+    test.setTimeout(60_000);
+    const utils = await import("playwright-core/lib/utilsBundle");
+    const PNG = utils.PNG ?? utils.default.PNG;
+    await page.emulateMedia({reducedMotion: "no-preference"});
+    await page.setViewportSize({width: 320, height: 900});
+    const edgeState = locator => locator.evaluate(element => {
+        const before = getComputedStyle(element, "::before"), after = getComputedStyle(element, "::after");
+        const box = element.getBoundingClientRect(), table = element.querySelector("table").getBoundingClientRect();
+        return {fade: [Number(before.opacity), Number(after.opacity)], direction: getComputedStyle(element).direction,
+            scrollLeft: element.scrollLeft, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
+            tableWidth: table.width, overflowLeft: box.left - table.left, overflowRight: table.right - box.right};
+    });
+    const score = (visible, hidden) => {
+        const a = PNG.sync.read(visible), b = PNG.sync.read(hidden);
+        expect([a.width, a.height]).toEqual([b.width, b.height]);
+        const differences = [0, 0];
+        const strip = Math.min(12, Math.floor(a.width / 2));
+        for (let y = 0; y < a.height - 16; y++) {
+            for (let offset = 0; offset < strip; offset++) {
+                for (let side = 0; side < 2; side++) {
+                    const x = side === 0 ? offset : a.width - 1 - offset;
+                    const i = (y * a.width + x) * 4;
+                    for (let channel = 0; channel < 3; channel++) {
+                        differences[side] += Math.abs(a.data[i + channel] - b.data[i + channel]);
+                    }
+                }
+            }
+        }
+        return differences;
+    };
+    const close = (values, expected) => values.every((value, i) => Math.abs(value - expected[i]) < .05);
+    const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const initialRTL = async url => {
+        const marker = '<div class="table-scroll" role="region" tabindex="0" aria-labelledby="deployments-heading">';
+        const handler = async route => {
+            const response = await route.fetch();
+            const body = await response.text();
+            if (body.split(marker).length !== 2) throw new Error("Missing unique RTL fixture marker");
+            await route.fulfill({response, body: body.replace(marker, marker.replace("<div ", '<div dir="rtl" '))});
+        };
+        await page.route("**/catalog.html", handler);
+        try { await page.goto(url); } finally { await page.unroute("**/catalog.html", handler); }
+    };
+
+    for (const direction of ["ltr", "rtl"]) {
+        await page.setViewportSize({width: 320, height: 900});
+        await page.emulateMedia({reducedMotion: "no-preference"});
+        if (direction === "rtl") await initialRTL("/catalog.html");
+        else await page.goto("/catalog.html");
+        const wide = page.locator("#tables").getByRole("region", {name: "Recent deployments"});
+        await expect(wide).toHaveCSS("direction", direction);
+        expect(await page.evaluate(() => CSS.supports("animation-timeline", "scroll(nearest inline)") && CSS.supports("animation-range", "1px 2px"))).toBe(true);
+        await wide.focus();
+        const intrinsic = (await edgeState(wide)).tableWidth;
+        for (const [position, ratio] of [["start", 0], ["middle", .5], ["end", 1]]) {
+            await wide.evaluate((element, value) => {
+                const [factor, dir] = value;
+                element.scrollLeft = (element.scrollWidth - element.clientWidth) * factor * (dir === "rtl" ? -1 : 1);
+            }, [ratio, direction]);
+            const logical = position === "start" ? [0, 1] : position === "middle" ? [1, 1] : [1, 0];
+            const physical = direction === "rtl" ? [...logical].reverse() : logical;
+            await expect.poll(async () => close((await edgeState(wide)).fade, logical)).toBe(true);
+            const state = await edgeState(wide);
+            await testInfo.attach(`${direction}-${position}-timeline`, {body: await wide.screenshot({animations: "allow"}), contentType: "image/png"});
+            await wide.evaluate(element => { element.style.setProperty("--table-scroll-background", "rgb(255 0 255)"); });
+            const probe = await wide.screenshot({animations: "allow"});
+            const zero = await page.addStyleTag({content: ".table-scroll::before,.table-scroll::after{opacity:0!important}"});
+            const withoutFade = await wide.screenshot({animations: "allow"});
+            await zero.evaluate(element => element.remove());
+            await wide.evaluate(element => { element.style.removeProperty("--table-scroll-background"); });
+            const pixels = score(probe, withoutFade), pixelFlags = pixels.map(value => value > 0 ? 1 : 0);
+            const geometryFlags = [state.overflowLeft > 1 ? 1 : 0, state.overflowRight > 1 ? 1 : 0];
+            expect(pixelFlags).toEqual(physical);
+            expect(geometryFlags).toEqual(physical);
+        }
+
+        // Fit and tiny overflows around the intrinsic table width
+        // exercise the tolerance without changing the table markup.
+        await page.setViewportSize({width: 1280, height: 900});
+        for (const delta of [-8, 1, 2]) {
+            await wide.evaluate((element, size) => { element.style.inlineSize = size + "px"; }, intrinsic - delta);
+            await settle();
+            for (const [position, ratio] of [["start", 0], ["end", 1]]) {
+                await wide.evaluate((element, value) => {
+                    const [factor, dir] = value;
+                    element.scrollLeft = (element.scrollWidth - element.clientWidth) * factor * (dir === "rtl" ? -1 : 1);
+                }, [ratio, direction]);
+                await settle();
+                const state = await edgeState(wide);
+                const overflow = state.scrollWidth - state.clientWidth;
+                const expectedInactive = position === "start" ? 0 : 1;
+                const fit = delta < 0;
+                const qualified = fit ? overflow <= 1 && close(state.fade, [0, 0]) : overflow > 0 && overflow <= 3 && state.fade[expectedInactive] < .05;
+                expect(qualified, `${direction} ${delta}px ${position}`).toBe(true);
+            }
+        }
+        await page.setViewportSize({width: 320, height: 900});
+        await wide.evaluate(element => { element.style.inlineSize = ""; });
+        await page.emulateMedia({reducedMotion: "reduce"});
+        await wide.evaluate(element => { element.scrollLeft = (element.scrollWidth - element.clientWidth) * (element.dir === "rtl" ? -1 : 1); });
+        await settle();
+        const reduced = await edgeState(wide);
+        expect(Math.abs(reduced.scrollLeft)).toBeGreaterThan(0);
+        expect(await wide.evaluate(element => getComputedStyle(element, "::before").content)).toBe("none");
+        expect(await wide.evaluate(element => getComputedStyle(element, "::after").content)).toBe("none");
+    }
 });

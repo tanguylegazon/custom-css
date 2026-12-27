@@ -27,11 +27,11 @@ Add the stylesheet to your document:
 
 ```html
 <meta name="color-scheme" content="light dark">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/tanguylegazon/custom-css@dist/custom.min.css">
+<link rel="stylesheet" href="custom.min.css">
 ```
 
-For reproducible builds, replace `dist` with a specific commit. You can also download the stylesheet from the
-[distribution branch](https://github.com/tanguylegazon/custom-css/tree/dist) and serve it locally.
+Download the stylesheet from the [latest release](https://github.com/tanguylegazon/custom-css/releases/latest)
+and serve it locally. Pin a specific release version for reproducible builds.
 Keep `LICENSE` and `THIRD-PARTY-LICENSES.md` with redistributed files.
 
 ## Usage
@@ -85,7 +85,7 @@ npm run test:browser
 The report includes screenshots and local load observations. These checks cover native controls, responsive layout
 and theme switching, including the locally vendored tooltip library.
 
-The distribution workflow builds the minified stylesheet and catalogue on the `dist` branch.
+The distribution workflow builds and verifies the minified stylesheet and catalogue archive. Stable tags prepare a GitHub Release draft.
 
 ## License
 
