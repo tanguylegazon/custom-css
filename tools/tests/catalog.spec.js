@@ -810,7 +810,7 @@ test("heading hierarchy and constrained steppers preserve enlarged text", async 
             const style = getComputedStyle(element);
             return {tag: element.tagName, class: typeof element.className === "string" ? element.className : "", id: element.id,
                 left: rect.left, right: rect.right, width: rect.width, height: rect.height, client: element.clientWidth, scroll: element.scrollWidth,
-                overflowX: style.overflowX, parent: element.parentElement?.className, position: style.position};
+                overflowX: style.overflowX, parent: element.parentElement?.className, position: style.position, text: element.tagName === "LEGEND" ? element.textContent : undefined};
         }).filter(element => element.width > 0 && element.height > 0 && (element.left < -1 || element.right > root.clientWidth + 1 || element.scroll > element.client + 1))
             .sort((a, b) => (b.right + b.scroll - b.client) - (a.right + a.scroll - a.client)).slice(0, 40);
         return {headingSizes, bodySize, steppers, documentFits: root.scrollWidth <= root.clientWidth, width: root.clientWidth, scrollWidth: root.scrollWidth, overflow};
@@ -824,4 +824,11 @@ test("heading hierarchy and constrained steppers preserve enlarged text", async 
         expect(stepper.valueWidth).toBeGreaterThan(0);
         expect(stepper.textWidth).toBeGreaterThanOrEqual(stepper.valueWidth - 1);
     }
+    const email = page.locator('input[name="email"]');
+    await email.fill("long-address-for-the-narrow-field@example.com");
+    await email.press("End");
+    await email.press("x");
+    await expect(email).toHaveValue("long-address-for-the-narrow-field@example.comx");
+    await expect(email).toBeFocused();
+    expect(await page.locator("html").evaluate(root => root.scrollWidth <= root.clientWidth)).toBe(true);
 });

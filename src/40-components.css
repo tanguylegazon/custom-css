@@ -283,6 +283,10 @@
                     box-shadow var(--duration-fast) var(--ease-functional);
     }
 
+    :where(input:not([type]), input:is([type="text"], [type="email"], [type="password"], [type="search"], [type="tel"], [type="url"], [type="number"])) {
+        overflow: hidden;
+    }
+
     textarea {
         resize: vertical;
     }
@@ -845,6 +849,8 @@
     }
 
     :where(legend) {
+        max-inline-size: 100%;
+        overflow-wrap: anywhere;
         padding-inline: .4em;
         color: var(--color-text-muted);
         font-weight: 600;
