@@ -39,7 +39,7 @@
 
     .callout > :where(h2, h3, h4, h5, h6):has(> svg) {
         display: flex;
-        align-items: center;
+        align-items: flex-start;
         gap: .5em;
     }
 
@@ -47,6 +47,8 @@
         flex: none;
         block-size: auto;
         color: var(--color-accent);
+        /* Center on the first text line, regardless of icon size. */
+        translate: 0 calc(.5lh - 50%);
     }
 
     .callout :where(a) {
