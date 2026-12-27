@@ -1,30 +1,23 @@
 import {test, expect} from "@playwright/test";
 
-// These two pinned demo-only resources are deliberately unavailable in this
-// suite: test the catalogue and its native controls without CDN variability.
-const demoCDN = new Set([
-    "https://cdn.jsdelivr.net/gh/tanguylegazon/microtip@6afbe282843a7f7c9fb1cab95eb0e70a5ad18664/tooltip.min.css",
-    "https://cdn.jsdelivr.net/gh/tanguylegazon/microtip@6afbe282843a7f7c9fb1cab95eb0e70a5ad18664/tooltip.min.js",
-]);
-
 const diagnostics = new WeakMap();
 
-test.beforeEach(async ({page, baseURL}) => {
+test.beforeEach(async ({page, context, baseURL}) => {
     const unexpected = [];
     const errors = [];
     const failed = [];
     diagnostics.set(page, {unexpected, errors, failed});
 
-    page.on("pageerror", error => errors.push(error.message));
-    page.on("response", response => {
+    context.on("weberror", error => errors.push(error.error().message));
+    context.on("response", response => {
         if (new URL(response.url()).origin === baseURL && response.status() >= 400) {
             failed.push(`${response.status()} ${response.url()}`);
         }
     });
-    await page.route("**/*", route => {
+    await context.route("**/*", route => {
         const url = new URL(route.request().url());
         if (url.origin === baseURL) return route.continue();
-        if (!demoCDN.has(url.href)) unexpected.push(url.href);
+        unexpected.push(url.href);
         return route.abort();
     });
 
@@ -101,7 +94,7 @@ test("loads local styles and switches themes without losing the selection", asyn
     await expect.poll(background).toBe(automatic);
 });
 
-test("automatic theme follows the system while explicit and cross-tab choices remain consistent", async ({page, context, baseURL, colorScheme}) => {
+test("automatic theme follows the system while explicit and cross-tab choices remain consistent", async ({page, context, colorScheme}) => {
     const themeSwitch = page.locator(".theme-switch");
     const summary = themeSwitch.locator("summary");
     const opposite = colorScheme === "dark" ? "light" : "dark";
@@ -116,7 +109,6 @@ test("automatic theme follows the system while explicit and cross-tab choices re
     // A real second tab changes and clears the preference, triggering native storage events.
     const other = await context.newPage();
     try {
-        await other.route("**/*", route => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
         await other.goto("/catalog.html");
         await other.evaluate(theme => localStorage.setItem("catalog-theme", theme), colorScheme);
         await expect(themeSwitch).toHaveAttribute("data-selected", colorScheme);
@@ -140,6 +132,50 @@ test("automatic theme follows the system while explicit and cross-tab choices re
     await summary.click();
     await page.getByRole("heading", {level: 1}).click();
     await expect(themeSwitch).toHaveJSProperty("open", false);
+});
+
+test("local Microtip supports hover, keyboard focus and dynamic targets", async ({page}) => {
+    const target = page.getByRole("button", {name: "Increase Small seats"});
+    const tooltip = page.getByRole("tooltip", {includeHidden: true});
+    const message = await target.getAttribute("data-tooltip");
+    expect(message).toBeTruthy();
+    await expect(tooltip).toBeHidden();
+
+    await target.hover();
+    await expect(tooltip).toHaveAttribute("data-visible", "true");
+    await expect(tooltip).toHaveText(message);
+    const id = await tooltip.getAttribute("id");
+    await expect(target).toHaveAttribute("aria-describedby", id);
+
+    await tooltip.hover();
+    // The target-to-tooltip transition must survive the 300 ms leave grace period.
+    await page.waitForTimeout(350);
+    await expect(tooltip).toHaveAttribute("data-visible", "true");
+    await page.keyboard.press("Escape");
+    await expect(tooltip).toBeHidden();
+    await expect(target).not.toHaveAttribute("aria-describedby", /./);
+
+    await page.keyboard.press("Tab");
+    await target.focus();
+    await expect(tooltip).toHaveAttribute("data-visible", "true");
+    await expect(tooltip).toHaveText(message);
+    await target.evaluate(element => element.remove());
+    await expect(tooltip).toBeHidden();
+});
+
+test.describe("touch tooltip", () => {
+    test.use({hasTouch: true});
+
+    test("local Microtip toggles on touch without hover", async ({page}) => {
+        const target = page.getByRole("button", {name: "Increase Small seats"});
+        const tooltip = page.getByRole("tooltip", {includeHidden: true});
+        await expect(tooltip).toBeHidden();
+        await target.tap();
+        await expect(tooltip).toHaveAttribute("data-visible", "true");
+        await expect(tooltip).toHaveText(await target.getAttribute("data-tooltip"));
+        await target.tap();
+        await expect(tooltip).toBeHidden();
+    });
 });
 
 test("native selection, validation and quantity controls keep their semantics", async ({page}) => {
@@ -177,7 +213,7 @@ test("native selection, validation and quantity controls keep their semantics", 
     await expect(team).toBeChecked();
     await expect(page.getByRole("radio", {name: "Only me", exact: true})).not.toBeChecked();
 
-    const contact = page.locator('[aria-describedby="sample-error"]');
+    const contact = page.locator('[aria-describedby~="sample-error"]');
     await expect(contact).toHaveAttribute("aria-invalid", "true");
     await expect(page.locator("#sample-error")).toBeVisible();
     await contact.fill("demo@example.invalid");

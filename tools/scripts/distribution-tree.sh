@@ -6,7 +6,7 @@ directory=${1:?Usage: distribution-tree.sh DIRECTORY}
 [[ $# == 1 && -d "$directory" && ! -L "$directory" ]]
 directory=$(realpath -- "$directory")
 git_dir=$(git rev-parse --absolute-git-dir)
-files=(LICENSE THIRD-PARTY-LICENSES.md catalog.css catalog.js custom.min.css index.html)
+files=(LICENSE THIRD-PARTY-LICENSES.md catalog.css catalog.js custom.min.css index.html tooltip.min.css tooltip.min.js)
 
 # A downloaded artifact cannot add files, directories, symlinks or executable bits.
 actual=$(find "$directory" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort)

@@ -83,7 +83,7 @@ npm run test:browser
 ```
 
 The report includes screenshots and local load observations. These checks cover native controls, responsive layout
-and theme switching without relying on the demo's external tooltip library.
+and theme switching, including the locally vendored tooltip library.
 
 The distribution workflow builds the minified stylesheet and catalogue on the `dist` branch.
 

@@ -31,7 +31,7 @@ case "$mode" in
         # Deterministic bundle containing exactly the legacy distribution files.
         tar --format=ustar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
             -C "$distribution" -cf - \
-            LICENSE THIRD-PARTY-LICENSES.md catalog.css catalog.js custom.min.css index.html \
+            LICENSE THIRD-PARTY-LICENSES.md catalog.css catalog.js custom.min.css index.html tooltip.min.css tooltip.min.js \
             | gzip -n > "$directory/custom-css.tar.gz"
         manifest > "$directory/SHA256SUMS"
         digest=$(sha256sum "$directory/SHA256SUMS")
