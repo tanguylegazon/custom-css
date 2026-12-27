@@ -773,3 +773,40 @@ test("table edge fades agree with native geometry in initial LTR and RTL", async
         expect(await wide.evaluate(element => getComputedStyle(element, "::after").content)).toBe("none");
     }
 });
+
+test("heading hierarchy and constrained steppers preserve enlarged text", async ({page}) => {
+    await page.setViewportSize({width: 320, height: 900});
+    // A portable enlarged-root stress test; native preference checks are separate.
+    await page.addStyleTag({content: "html {font-size: 32px !important;}"});
+    await expect.poll(() => page.locator("html").evaluate(element => getComputedStyle(element).fontSize)).toBe("32px");
+    const geometry = await page.evaluate(() => {
+        const specimen = document.createElement("section");
+        specimen.className = "container narrow";
+        specimen.innerHTML = "<h1>Primary heading</h1><h2>Section heading</h2><h3>Subsection heading</h3><h4>Fourth-level heading</h4><h5>Fifth-level heading</h5><h6>Sixth-level heading</h6><p>Body text</p>";
+        document.body.append(specimen);
+        const headingSizes = [...specimen.querySelectorAll("h1,h2,h3,h4,h5,h6")].map(element => parseFloat(getComputedStyle(element).fontSize));
+        const bodySize = parseFloat(getComputedStyle(specimen.querySelector("p")).fontSize);
+        const steppers = [...document.querySelectorAll(".stepper")].filter(element => element.getBoundingClientRect().width > 0).map(element => {
+            const outer = element.getBoundingClientRect();
+            const input = element.querySelector("input");
+            const style = getComputedStyle(input);
+            const textWidth = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+            return {
+                textWidth,
+                childrenFit: [...element.children].every(child => {
+                    const rect = child.getBoundingClientRect();
+                    return rect.left >= outer.left - 1 && rect.right <= outer.right + 1;
+                }),
+            };
+        });
+        return {headingSizes, bodySize, steppers, documentFits: document.documentElement.scrollWidth <= document.documentElement.clientWidth};
+    });
+    expect(geometry.bodySize).toBe(32);
+    expect(geometry.headingSizes).toEqual([72, 56, 48, 40, 36, 32]);
+    expect(geometry.documentFits).toBe(true);
+    expect(geometry.steppers.length).toBeGreaterThan(0);
+    for (const stepper of geometry.steppers) {
+        expect(stepper.childrenFit).toBe(true);
+        expect(stepper.textWidth).toBeGreaterThan(0);
+    }
+});

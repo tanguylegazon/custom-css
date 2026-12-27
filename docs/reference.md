@@ -113,6 +113,7 @@ At the usual 16px root size, these resolve to 14px, 16px and 18px while respecti
 Single-line controls share the button height through `--control-height`: 2.5em in small, 2.625em by default and 2.667em in large.
 Stepper inputs reserve four character widths for their content by default.
 Override `--stepper-input-width` on the stepper when a wider numeric range is needed.
+In constrained layouts, the controls wrap rather than collapsing the numeric field.
 Fields, selects, file inputs, toggles and steppers use the same scale. Multiline content remains content-sized.
 
 ## Motion
