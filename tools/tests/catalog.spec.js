@@ -817,7 +817,45 @@ test("heading hierarchy and constrained steppers preserve enlarged text", async 
     });
     expect(geometry.bodySize).toBe(32);
     expect(geometry.headingSizes).toEqual([72, 56, 48, 40, 36, 32]);
-    expect(geometry.documentFits, JSON.stringify({width: geometry.width, scrollWidth: geometry.scrollWidth, overflow: geometry.overflow})).toBe(true);
+    // Failure-only, reversible diagnostic trials; assert the unmodified layout below.
+    const reflowDiagnostic = geometry.documentFits ? null : await page.evaluate(() => {
+        const root = document.documentElement;
+        const probes = [
+            ["file-own-box", 'input[type="file"] {overflow:hidden !important;}'],
+            ["file-button-wrap", 'input[type="file"]::file-selector-button {max-inline-size:100%; white-space:normal; overflow-wrap:anywhere;}'],
+            ["file-both", 'input[type="file"] {overflow:hidden !important;} input[type="file"]::file-selector-button {max-inline-size:100%; white-space:normal; overflow-wrap:anywhere;}'],
+            ["legend-block", '.catalog-form legend {display:block; inline-size:auto; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere;}'],
+            ["legend-width", '.catalog-form legend {inline-size:100%; max-inline-size:100%; white-space:normal; overflow-wrap:anywhere;}'],
+            ["legend-padding", '.catalog-form legend {padding-inline:0; max-inline-size:100%; overflow-wrap:anywhere;}'],
+            ["fieldset-padding", '.catalog-form fieldset {padding-inline:min(1em,5%);}'],
+            ["no-file-diagnostic", 'input[type="file"] {display:none !important;}'],
+            ["no-legends-diagnostic", '.catalog-form legend {display:none !important;}'],
+            ["no-form-diagnostic", '.catalog-form {display:none !important;}'],
+            ["no-preview-diagnostic", '.preview-settings {display:none !important;}'],
+            ["no-choice-diagnostic", '.choice-row {display:none !important;}'],
+            ["no-specimen-diagnostic", 'body > section.container {display:none !important;}'],
+        ];
+        const style = document.createElement("style");
+        document.head.append(style);
+        const trials = probes.map(([label, css]) => {
+            style.textContent = css;
+            return [label, root.scrollWidth];
+        });
+        style.remove();
+        const elements = [...document.querySelectorAll("body, main, legend, fieldset, .catalog-form *, .content-scene, #in-context")].filter(element => {
+            if (element.closest(".table-scroll, pre, [popover], dialog, [hidden]")) return false;
+            const r = element.getBoundingClientRect();
+            return r.width > 0 && r.height > 0 && (element.matches("legend, fieldset, input[type=file]") ||
+                (element.clientWidth > 0 && element.scrollWidth > element.clientWidth + 1) || r.right > root.clientWidth + 1);
+        }).map(element => {
+            const r = element.getBoundingClientRect(), c = getComputedStyle(element);
+            return {tag:element.tagName, type:element.getAttribute("type"), name:element.getAttribute("name"), class:typeof element.className==="string"?element.className:"",
+                text:element.matches("legend,label") ? element.textContent.trim().slice(0,40):undefined, left:r.left,right:r.right,width:r.width,client:element.clientWidth,scroll:element.scrollWidth,
+                overflow:c.overflowX, max:c.maxInlineSize, min:c.minInlineSize, wrap:c.overflowWrap, padding:c.paddingInline};
+        }).slice(0,40);
+        return {trials,elements,restored:root.scrollWidth};
+    });
+    expect(geometry.documentFits, JSON.stringify({width: geometry.width, scrollWidth: geometry.scrollWidth, diagnostic: reflowDiagnostic})).toBe(true);
     expect(geometry.steppers.length).toBeGreaterThan(0);
     for (const stepper of geometry.steppers) {
         expect(stepper.childrenFit).toBe(true);
