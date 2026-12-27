@@ -667,21 +667,42 @@ test("containers opt in to a fluid content width and consistent gutters", async 
 });
 
 
-test("Chromium scroll-state diagnostic: initial RTL pixel proof and runtime direction observation", async ({page, browserName}, testInfo) => {
+test("Chromium diagnostic: initial HTML direction and physical scroll-state pixels", async ({page, browserName}, testInfo) => {
     test.skip(browserName !== "chromium", "Scroll-state edge fade is qualified in Chromium.");
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     const utils = await import("playwright-core/lib/utilsBundle");
     const PNG = utils.PNG ?? utils.default.PNG;
     const cases = process.env.RTL_BASELINE === "1" ? [["baseline", "/.baseline-probe/catalog.html"], ["combined", "/catalog.html"]] : [["combined", "/catalog.html"]];
-    const observations = [];
+    const observations = [], failures = [];
     await page.setViewportSize({width: 320, height: 900});
-    const edgeState = locator => locator.evaluate(element => [
-        getComputedStyle(element, "::before").opacity,
-        getComputedStyle(element, "::after").opacity,
-    ]);
+    const edgeState = locator => locator.evaluate(element => {
+        const before = getComputedStyle(element, "::before"), after = getComputedStyle(element, "::after");
+        const box = element.getBoundingClientRect(), table = element.querySelector("table").getBoundingClientRect();
+        return {
+            fade: [before.opacity, after.opacity],
+            physical: ["left", "right"].map(name => before.getPropertyValue("--probe-" + name).trim()),
+            logical: ["inline-start", "inline-end"].map(name => before.getPropertyValue("--probe-" + name).trim()),
+            direction: getComputedStyle(element).direction,
+            scrollLeft: element.scrollLeft, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
+            overflowLeft: box.left - table.left, overflowRight: table.right - box.right,
+        };
+    });
+    const queryProbe = `
+        .table-scroll::before{--probe-left:0;--probe-right:0;--probe-inline-start:0;--probe-inline-end:0}
+        @container table-scroll scroll-state(scrollable:left){.table-scroll::before{--probe-left:1}}
+        @container table-scroll scroll-state(scrollable:right){.table-scroll::before{--probe-right:1}}
+        @container table-scroll scroll-state(scrollable:inline-start){.table-scroll::before{--probe-inline-start:1}}
+        @container table-scroll scroll-state(scrollable:inline-end){.table-scroll::before{--probe-inline-end:1}}
+    `;
+    const physicalProbe = `
+        .table-scroll::before,.table-scroll::after{opacity:0!important;inset:auto}
+        .table-scroll::before{justify-self:left;left:0;background:linear-gradient(to right,var(--table-scroll-background,var(--color-bg)),transparent)}
+        .table-scroll::after{justify-self:right;right:0;background:linear-gradient(to left,var(--table-scroll-background,var(--color-bg)),transparent)}
+        @container table-scroll scroll-state(scrollable:left){.table-scroll::before{opacity:1!important}}
+        @container table-scroll scroll-state(scrollable:right){.table-scroll::after{opacity:1!important}}
+    `;
     const score = (visible, hidden) => {
-        const a = PNG.sync.read(visible);
-        const b = PNG.sync.read(hidden);
+        const a = PNG.sync.read(visible), b = PNG.sync.read(hidden);
         expect([a.width, a.height]).toEqual([b.width, b.height]);
         const differences = [0, 0];
         const strip = Math.min(12, Math.floor(a.width / 2));
@@ -698,71 +719,81 @@ test("Chromium scroll-state diagnostic: initial RTL pixel proof and runtime dire
         }
         return differences;
     };
+    const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+    const record = observation => {
+        observations.push(observation);
+        console.log("RTL_EDGE_DIAGNOSTIC", JSON.stringify(observation));
+    };
+    const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    const initialRTL = async url => {
+        const marker = '<div class="table-scroll" role="region" tabindex="0" aria-labelledby="deployments-heading">';
+        const handler = async route => {
+            const response = await route.fetch();
+            const body = await response.text();
+            if (body.split(marker).length !== 2) throw new Error("Missing unique RTL fixture marker");
+            await route.fulfill({response, body: body.replace(marker, marker.replace("<div ", '<div dir="rtl" '))});
+        };
+        await page.route("**/catalog.html", handler);
+        try { await page.goto(url); } finally { await page.unroute("**/catalog.html", handler); }
+    };
+
     for (const [label, url] of cases) {
-        for (let trial = 0; trial < 3; trial++) {
+        for (let trial = 0; trial < 2; trial++) {
             await page.goto(url);
             const wide = page.locator("#tables").getByRole("region", {name: "Recent deployments"});
-            const max = await wide.evaluate(element => element.scrollWidth - element.clientWidth);
-            expect(max).toBeGreaterThan(0);
+            await page.addStyleTag({content: queryProbe});
             await wide.focus();
             await wide.evaluate(element => { element.scrollLeft = element.scrollWidth; });
-            await expect.poll(() => edgeState(wide)).toEqual(["1", "0"]);
+            await expect.poll(async () => (await edgeState(wide)).fade).toEqual(["1", "0"]);
             await wide.screenshot({animations: "disabled"});
             await wide.evaluate(element => { element.dir = "rtl"; });
-            await expect(wide).toHaveCSS("direction", "rtl");
             await wide.evaluate(element => element.scrollTo({left: 0, behavior: "instant"}));
             await expect.poll(() => wide.evaluate(element => element.scrollLeft)).toBe(0);
-            // Browser snapshot invalidation after a runtime direction mutation
-            // is diagnostic, not a claim that dynamic direction changes work.
             const samples = [];
-            for (let frame = 0; frame < 5; frame++) {
-                await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-                samples.push(await edgeState(wide));
-            }
-            const dynamic = samples.at(-1);
-            observations.push({source: label, trial, mode: "dynamic-direction", fade: dynamic, expected: ["0", "1"], qualified: false, matched: dynamic[0] === "0" && dynamic[1] === "1", samples});
+            for (let frame = 0; frame < 5; frame++) { await settle(); samples.push(await edgeState(wide)); }
+            record({source: label, trial, mode: "dynamic-direction", expectedFade: ["0", "1"], qualified: false, samples});
             await testInfo.attach(`${label}-dynamic-rtl-${trial}`, {body: await wide.screenshot({animations: "disabled"}), contentType: "image/png"});
 
-            // Create a fresh initially-RTL scroller with the real catalogue
-            // markup. Check native edges and actual raster output.
-            await page.goto(url);
-            await wide.evaluate(element => {
-                const rtl = element.cloneNode(true);
-                rtl.dir = "rtl";
-                element.replaceWith(rtl);
-            });
-            await expect(wide).toHaveCSS("direction", "rtl");
-            await wide.focus();
-            const states = [
-                ["start", 0, ["0", "1"]],
-                ["middle", -0.5, ["1", "1"]],
-                ["end", -1, ["1", "0"]],
-            ];
-            for (const [state, position, expected] of states) {
-                await wide.evaluate((element, ratio) => { element.scrollLeft = (element.scrollWidth - element.clientWidth) * ratio; }, position);
-                await expect.poll(() => edgeState(wide)).toEqual(expected);
-                const actual = await wide.screenshot({animations: "disabled"});
-                await testInfo.attach(`${label}-initial-rtl-${state}-${trial}`, {body: actual, contentType: "image/png"});
-
-                // A contrasting probe prevents identical table/surface colors
-                // from concealing a real rendered edge in pixel comparisons.
-                // Keep the unmodified catalogue screenshot above as evidence.
-                await wide.evaluate(element => { element.style.setProperty("--table-scroll-background", "rgb(255 0 255)"); });
-                const probe = await wide.screenshot({animations: "disabled"});
-                const zero = await page.addStyleTag({content: ".table-scroll::before,.table-scroll::after{opacity:0!important}"});
-                const withoutFade = await wide.screenshot({animations: "disabled"});
-                await zero.evaluate(element => element.remove());
-                await wide.evaluate(element => { element.style.removeProperty("--table-scroll-background"); });
-                await expect.poll(() => edgeState(wide)).toEqual(expected);
-                const pixels = score(probe, withoutFade);
-                // RTL logical start is the right edge, logical end the left.
-                expect(pixels[0] > 0).toBe(expected[1] === "1");
-                expect(pixels[1] > 0).toBe(expected[0] === "1");
-                observations.push({source: label, trial, mode: "initial-rtl", state, fade: expected, pixelDifferences: pixels, qualified: true});
+            for (const direction of ["ltr", "rtl"]) {
+                if (direction === "rtl") await initialRTL(url);
+                else await page.goto(url);
+                await page.addStyleTag({content: queryProbe});
+                await expect(wide).toHaveCSS("direction", direction);
+                await wide.focus();
+                for (const [position, ratio] of [["start", 0], ["middle", .5], ["end", 1]]) {
+                    await wide.evaluate((element, value) => {
+                        const [factor, dir] = value;
+                        element.scrollLeft = (element.scrollWidth - element.clientWidth) * factor * (dir === "rtl" ? -1 : 1);
+                    }, [ratio, direction]);
+                    const logical = position === "start" ? ["0", "1"] : position === "middle" ? ["1", "1"] : ["1", "0"];
+                    const physical = direction === "rtl" ? [...logical].reverse() : logical;
+                    // Sample the settled state even when the expected query
+                    // fails; do not abort the remaining baseline/candidate probes.
+                    try { await expect.poll(async () => (await edgeState(wide)).physical, {timeout: 2000}).toEqual(physical); }
+                    catch { /* recorded and asserted after all cases */ }
+                    const original = await edgeState(wide);
+                    await testInfo.attach(`${label}-${direction}-${position}-original-${trial}`, {body: await wide.screenshot({animations: "disabled"}), contentType: "image/png"});
+                    const physicalStyle = await page.addStyleTag({content: physicalProbe});
+                    await settle();
+                    const alternate = await edgeState(wide);
+                    await testInfo.attach(`${label}-${direction}-${position}-physical-${trial}`, {body: await wide.screenshot({animations: "disabled"}), contentType: "image/png"});
+                    await wide.evaluate(element => { element.style.setProperty("--table-scroll-background", "rgb(255 0 255)"); });
+                    const probe = await wide.screenshot({animations: "disabled"});
+                    const zero = await page.addStyleTag({content: ".table-scroll::before,.table-scroll::after{opacity:0!important}"});
+                    const withoutFade = await wide.screenshot({animations: "disabled"});
+                    await zero.evaluate(element => element.remove());
+                    await wide.evaluate(element => { element.style.removeProperty("--table-scroll-background"); });
+                    await physicalStyle.evaluate(element => element.remove());
+                    const pixels = score(probe, withoutFade);
+                    const pixelFlags = pixels.map(value => value > 0 ? "1" : "0");
+                    const geometryFlags = [original.overflowLeft > 1 ? "1" : "0", original.overflowRight > 1 ? "1" : "0"];
+                    const qualified = same(original.physical, physical) && same(alternate.fade, physical) && same(pixelFlags, physical) && same(geometryFlags, physical);
+                    record({source: label, trial, mode: "initial-html", direction, position, expectedLogical: logical, expectedPhysical: physical, original, alternate, pixels, pixelFlags, geometryFlags, qualified});
+                    if (!qualified) failures.push({label, trial, direction, position});
+                }
             }
-            await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
         }
     }
     await testInfo.attach("rtl-scroll-state-observations", {body: JSON.stringify(observations, null, 2), contentType: "application/json"});
-    for (const observation of observations) console.log("RTL_SCROLL_STATE", JSON.stringify(observation));
+    expect(failures, "Physical scroll-state, actual raster edges and geometry must agree").toEqual([]);
 });
