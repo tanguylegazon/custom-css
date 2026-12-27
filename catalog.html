@@ -327,6 +327,56 @@ See THIRD-PARTY-LICENSES.md for details.
                 </div>
             </div>
         </section>
+        <section class="table-examples" id="tables" aria-labelledby="tables-heading">
+            <h3 id="tables-heading">Data stays readable.</h3>
+            <div class="table-scroll" role="region" tabindex="0" aria-labelledby="deployments-caption">
+                <table>
+                    <caption id="deployments-caption">Recent deployments</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Environment</th>
+                            <th scope="col">Deployment</th>
+                            <th scope="col">Revision</th>
+                            <th scope="col">Last deployed</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th scope="row">Production</th>
+                            <td>Web application</td>
+                            <td><code>7fa83c2</code></td>
+                            <td><time datetime="2026-12-27">27 Dec 2026</time></td>
+                            <td><span class="success">Succeeded</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Staging</th>
+                            <td>Design system</td>
+                            <td><code>9bc12d4</code></td>
+                            <td><time datetime="2026-12-26">26 Dec 2026</time></td>
+                            <td><span class="info">Ready</span></td>
+                        </tr>
+                        <tr>
+                            <th scope="row">Preview</th>
+                            <td>Documentation</td>
+                            <td><code>3d61f8a</code></td>
+                            <td><time datetime="2026-12-25">25 Dec 2026</time></td>
+                            <td><span class="warning">Pending</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="table-scroll">
+                <table>
+                    <caption id="storage-caption">Storage usage</caption>
+                    <thead><tr><th scope="col">Plan</th><th scope="col">Used</th></tr></thead>
+                    <tbody>
+                        <tr><th scope="row">Team</th><td>4 GB</td></tr>
+                        <tr><th scope="row">Personal</th><td>1 GB</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
     </section>
     <hr>
     <section class="panel content-panel" id="in-context">
