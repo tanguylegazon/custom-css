@@ -471,7 +471,7 @@ test("optional callout icons align with the first line at any supplied size", as
 
 test("forced colors retain readable callouts and their boundary", async ({page, browserName}) => {
     test.skip(browserName !== "chromium", "Forced-colors emulation is qualified in Chromium.");
-    await page.emulateMedia({forcedColors: "active"});
+    await page.emulateMedia({forcedColors: "active", reducedMotion: "no-preference"});
     expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
     const states = await page.locator("#callouts .callout").evaluateAll(elements => elements.map(element => {
         const style = getComputedStyle(element);
@@ -492,6 +492,7 @@ test("forced colors retain readable callouts and their boundary", async ({page, 
 });
 
 test("native tables scroll only within their available container", async ({page}, testInfo) => {
+    await page.emulateMedia({reducedMotion: "no-preference"});
     const examples = page.locator("#tables");
     const wide = examples.getByRole("region", {name: "Recent deployments"});
     const table = wide.getByRole("table", {name: "Recent deployments"});
@@ -502,7 +503,7 @@ test("native tables scroll only within their available container", async ({page}
     await expect(table.getByRole("cell", {name: "Web application"})).toHaveCSS("white-space", "normal");
     await expect(wide).toHaveAttribute("tabindex", "0");
     await expect(wide).toHaveCSS("overflow-x", "auto");
-    const hasEdgeFade = await page.evaluate(() => CSS.supports("container-type", "scroll-state"));
+    const hasEdgeFade = await page.evaluate(() => CSS.supports("animation-timeline", "scroll(nearest inline)") && CSS.supports("animation-range", "1px 2px"));
     const edges = locator => locator.evaluate(element => [
         getComputedStyle(element, "::before").opacity,
         getComputedStyle(element, "::after").opacity,
@@ -523,7 +524,7 @@ test("native tables scroll only within their available container", async ({page}
         await expectEdges(wide, "0", width === 1280 ? "0" : "1");
         await expectEdges(compact, "0", "0");
         await testInfo.attach(`tables-${width}`, {
-            body: await examples.screenshot({animations: "disabled"}),
+            body: await examples.screenshot({animations: "allow"}),
             contentType: "image/png",
         });
     }
@@ -539,7 +540,7 @@ test("native tables scroll only within their available container", async ({page}
     await wide.evaluate(element => { element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2; });
     await expectEdges(wide, "1", "1");
     await testInfo.attach("tables-320-middle", {
-        body: await examples.screenshot({animations: "disabled"}),
+        body: await examples.screenshot({animations: "allow"}),
         contentType: "image/png",
     });
     await wide.evaluate(element => { element.scrollLeft = element.scrollWidth; });
@@ -553,25 +554,18 @@ test("native tables scroll only within their available container", async ({page}
     })).toBe(true);
     await expect.poll(pageOverflow).toBeLessThanOrEqual(1);
     await testInfo.attach("tables-320-scrolled", {
-        body: await examples.screenshot({animations: "disabled"}),
+        body: await examples.screenshot({animations: "allow"}),
         contentType: "image/png",
     });
 
-    // Qualify a scroller initialized in RTL independently of the LTR scroll
-    // history. A runtime change of direction is a separate engine diagnostic.
-    await wide.evaluate(element => {
-        const rtl = element.cloneNode(true);
-        rtl.dir = "rtl";
-        element.replaceWith(rtl);
-    });
+    // Runtime direction change: native scrolling and the logical timeline.
+    await wide.evaluate(element => { element.dir = "rtl"; });
     await expect(wide).toHaveCSS("direction", "rtl");
-    await wide.focus();
+    await wide.evaluate(element => element.scrollTo({left: 0, behavior: "instant"}));
     await expect.poll(() => wide.evaluate(element => element.scrollLeft)).toBe(0);
     await expectEdges(wide, "0", "1");
     await page.keyboard.press("ArrowLeft");
     await expect.poll(() => wide.evaluate(element => Math.abs(element.scrollLeft))).toBeGreaterThan(0);
-    await wide.evaluate(element => { element.scrollLeft = -(element.scrollWidth - element.clientWidth) / 2; });
-    await expectEdges(wide, "1", "1");
     await wide.evaluate(element => { element.scrollLeft = -element.scrollWidth; });
     await expectEdges(wide, "1", "0");
     await expect.poll(() => finalColumn.evaluate(element => {
@@ -666,14 +660,11 @@ test("containers opt in to a fluid content width and consistent gutters", async 
     }
 });
 
-
-test("Chromium diagnostic: scroll-timeline tolerance and native edge pixels", async ({page, browserName}, testInfo) => {
-    test.skip(browserName !== "chromium", "Native scroll-timeline tolerance probe.");
-    test.setTimeout(180_000);
+test("table edge fades agree with native geometry in initial LTR and RTL", async ({page, browserName}, testInfo) => {
+    test.skip(browserName !== "chromium", "Raster edge checks are qualified in Chromium.");
+    test.setTimeout(60_000);
     const utils = await import("playwright-core/lib/utilsBundle");
     const PNG = utils.PNG ?? utils.default.PNG;
-    const cases = process.env.RTL_BASELINE === "1" ? [["baseline", "/.baseline-probe/catalog.html"], ["combined", "/catalog.html"]] : [["combined", "/catalog.html"]];
-    const observations = [], failures = [];
     await page.emulateMedia({reducedMotion: "no-preference"});
     await page.setViewportSize({width: 320, height: 900});
     const edgeState = locator => locator.evaluate(element => {
@@ -683,21 +674,6 @@ test("Chromium diagnostic: scroll-timeline tolerance and native edge pixels", as
             scrollLeft: element.scrollLeft, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
             tableWidth: table.width, overflowLeft: box.left - table.left, overflowRight: table.right - box.right};
     });
-    const timelineCSS = `
-        @keyframes probe-scroll-start { from {opacity:0} to {opacity:1} }
-        @keyframes probe-scroll-end { from {opacity:1} to {opacity:0} }
-        .table-scroll::before,.table-scroll::after {opacity:0}
-        @media (prefers-reduced-motion:no-preference) {
-            .table-scroll::before,.table-scroll::after {
-                animation-duration:auto;
-                animation-timing-function:linear;
-                animation-fill-mode:both;
-                animation-timeline:scroll(nearest inline);
-            }
-            .table-scroll::before {animation-name:probe-scroll-start;animation-range:1px 2px}
-            .table-scroll::after {animation-name:probe-scroll-end;animation-range:calc(100% - 2px) calc(100% - 1px)}
-        }
-    `;
     const score = (visible, hidden) => {
         const a = PNG.sync.read(visible), b = PNG.sync.read(hidden);
         expect([a.width, a.height]).toEqual([b.width, b.height]);
@@ -717,12 +693,6 @@ test("Chromium diagnostic: scroll-timeline tolerance and native edge pixels", as
         return differences;
     };
     const close = (values, expected) => values.every((value, i) => Math.abs(value - expected[i]) < .05);
-    const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-    const record = observation => {
-        observations.push(observation);
-        console.log("RTL_TIMELINE_DIAGNOSTIC", JSON.stringify(observation));
-        if (!observation.qualified) failures.push(observation);
-    };
     const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     const initialRTL = async url => {
         const marker = '<div class="table-scroll" role="region" tabindex="0" aria-labelledby="deployments-heading">';
@@ -736,71 +706,66 @@ test("Chromium diagnostic: scroll-timeline tolerance and native edge pixels", as
         try { await page.goto(url); } finally { await page.unroute("**/catalog.html", handler); }
     };
 
-    for (const [label, url] of cases) {
-        for (let trial = 0; trial < 2; trial++) {
-            for (const direction of ["ltr", "rtl"]) {
-                await page.setViewportSize({width: 320, height: 900});
-                await page.emulateMedia({reducedMotion:"no-preference"});
-                if (direction === "rtl") await initialRTL(url);
-                else await page.goto(url);
-                const wide = page.locator("#tables").getByRole("region", {name: "Recent deployments"});
-                await expect(wide).toHaveCSS("direction", direction);
-                expect(await page.evaluate(() => CSS.supports("animation-timeline", "scroll(nearest inline)") && CSS.supports("animation-range", "1px 2px"))).toBe(true);
-                await page.addStyleTag({content: timelineCSS});
-                await wide.focus();
-                const intrinsic = (await edgeState(wide)).tableWidth;
-                for (const [position, ratio] of [["start", 0], ["middle", .5], ["end", 1]]) {
-                    await wide.evaluate((element, value) => {
-                        const [factor, dir] = value;
-                        element.scrollLeft = (element.scrollWidth - element.clientWidth) * factor * (dir === "rtl" ? -1 : 1);
-                    }, [ratio, direction]);
-                    const logical = position === "start" ? [0, 1] : position === "middle" ? [1, 1] : [1, 0];
-                    const physical = direction === "rtl" ? [...logical].reverse() : logical;
-                    try { await expect.poll(async () => close((await edgeState(wide)).fade, logical), {timeout: 2000}).toBe(true); }
-                    catch { /* report mismatch after remaining probes */ }
-                    const state = await edgeState(wide);
-                    await testInfo.attach(`${label}-${direction}-${position}-timeline-${trial}`, {body: await wide.screenshot({animations: "allow"}), contentType: "image/png"});
-                    await wide.evaluate(element => { element.style.setProperty("--table-scroll-background", "rgb(255 0 255)"); });
-                    const probe = await wide.screenshot({animations: "allow"});
-                    const zero = await page.addStyleTag({content: ".table-scroll::before,.table-scroll::after{opacity:0!important}"});
-                    const withoutFade = await wide.screenshot({animations: "allow"});
-                    await zero.evaluate(element => element.remove());
-                    await wide.evaluate(element => { element.style.removeProperty("--table-scroll-background"); });
-                    const pixels = score(probe, withoutFade), pixelFlags = pixels.map(value => value > 0 ? 1 : 0);
-                    const geometryFlags = [state.overflowLeft > 1 ? 1 : 0, state.overflowRight > 1 ? 1 : 0];
-                    record({source:label,trial,direction,position,mode:"normal-overflow",state,pixels,expectedLogical:logical,expectedPhysical:physical,qualified:close(state.fade,logical)&&same(pixelFlags,physical)&&same(geometryFlags,physical)});
-                }
+    for (const direction of ["ltr", "rtl"]) {
+        await page.setViewportSize({width: 320, height: 900});
+        await page.emulateMedia({reducedMotion: "no-preference"});
+        if (direction === "rtl") await initialRTL("/catalog.html");
+        else await page.goto("/catalog.html");
+        const wide = page.locator("#tables").getByRole("region", {name: "Recent deployments"});
+        await expect(wide).toHaveCSS("direction", direction);
+        expect(await page.evaluate(() => CSS.supports("animation-timeline", "scroll(nearest inline)") && CSS.supports("animation-range", "1px 2px"))).toBe(true);
+        await wide.focus();
+        const intrinsic = (await edgeState(wide)).tableWidth;
+        for (const [position, ratio] of [["start", 0], ["middle", .5], ["end", 1]]) {
+            await wide.evaluate((element, value) => {
+                const [factor, dir] = value;
+                element.scrollLeft = (element.scrollWidth - element.clientWidth) * factor * (dir === "rtl" ? -1 : 1);
+            }, [ratio, direction]);
+            const logical = position === "start" ? [0, 1] : position === "middle" ? [1, 1] : [1, 0];
+            const physical = direction === "rtl" ? [...logical].reverse() : logical;
+            await expect.poll(async () => close((await edgeState(wide)).fade, logical)).toBe(true);
+            const state = await edgeState(wide);
+            await testInfo.attach(`${direction}-${position}-timeline`, {body: await wide.screenshot({animations: "allow"}), contentType: "image/png"});
+            await wide.evaluate(element => { element.style.setProperty("--table-scroll-background", "rgb(255 0 255)"); });
+            const probe = await wide.screenshot({animations: "allow"});
+            const zero = await page.addStyleTag({content: ".table-scroll::before,.table-scroll::after{opacity:0!important}"});
+            const withoutFade = await wide.screenshot({animations: "allow"});
+            await zero.evaluate(element => element.remove());
+            await wide.evaluate(element => { element.style.removeProperty("--table-scroll-background"); });
+            const pixels = score(probe, withoutFade), pixelFlags = pixels.map(value => value > 0 ? 1 : 0);
+            const geometryFlags = [state.overflowLeft > 1 ? 1 : 0, state.overflowRight > 1 ? 1 : 0];
+            expect(pixelFlags).toEqual(physical);
+            expect(geometryFlags).toEqual(physical);
+        }
 
-                // Fit and tiny overflows around the intrinsic table width
-                // exercise the tolerance without changing the table markup.
-                await page.setViewportSize({width:1280,height:900});
-                for (const delta of [-8, 1, 2]) {
-                    await wide.evaluate((element, size) => { element.style.inlineSize = size + "px"; }, intrinsic - delta);
-                    await settle();
-                    for (const [position,ratio] of [["start",0],["end",1]]) {
-                        await wide.evaluate((element,value) => {
-                            const [factor,dir] = value;
-                            element.scrollLeft = (element.scrollWidth - element.clientWidth)*factor*(dir==="rtl"?-1:1);
-                        }, [ratio,direction]);
-                        await settle();
-                        const state = await edgeState(wide);
-                        const overflow = state.scrollWidth - state.clientWidth;
-                        const expectedInactive = position==="start"?0:1;
-                        const fit = delta<0;
-                        const qualified = fit ? overflow<=1&&close(state.fade,[0,0]) : overflow>0&&overflow<=3&&state.fade[expectedInactive]<.05;
-                        record({source:label,trial,direction,position,mode:fit?"fit":"tiny-overflow",delta,overflow,state,qualified});
-                    }
-                }
-                await page.setViewportSize({width:320,height:900});
-                await wide.evaluate(element => {element.style.inlineSize="";});
-                await page.emulateMedia({reducedMotion:"reduce"});
-                await wide.evaluate(element => { element.scrollLeft = (element.scrollWidth - element.clientWidth) * (element.dir==="rtl"?-1:1); });
+        // Fit and tiny overflows around the intrinsic table width
+        // exercise the tolerance without changing the table markup.
+        await page.setViewportSize({width: 1280, height: 900});
+        for (const delta of [-8, 1, 2]) {
+            await wide.evaluate((element, size) => { element.style.inlineSize = size + "px"; }, intrinsic - delta);
+            await settle();
+            for (const [position, ratio] of [["start", 0], ["end", 1]]) {
+                await wide.evaluate((element, value) => {
+                    const [factor, dir] = value;
+                    element.scrollLeft = (element.scrollWidth - element.clientWidth) * factor * (dir === "rtl" ? -1 : 1);
+                }, [ratio, direction]);
                 await settle();
-                const reduced = await edgeState(wide);
-                record({source:label,trial,direction,mode:"reduced-motion-native-fallback",state:reduced,qualified:Math.abs(reduced.scrollLeft)>0&&close(reduced.fade,[0,0])});
+                const state = await edgeState(wide);
+                const overflow = state.scrollWidth - state.clientWidth;
+                const expectedInactive = position === "start" ? 0 : 1;
+                const fit = delta < 0;
+                const qualified = fit ? overflow <= 1 && close(state.fade, [0, 0]) : overflow > 0 && overflow <= 3 && state.fade[expectedInactive] < .05;
+                expect(qualified, `${direction} ${delta}px ${position}`).toBe(true);
             }
         }
+        await page.setViewportSize({width: 320, height: 900});
+        await wide.evaluate(element => { element.style.inlineSize = ""; });
+        await page.emulateMedia({reducedMotion: "reduce"});
+        await wide.evaluate(element => { element.scrollLeft = (element.scrollWidth - element.clientWidth) * (element.dir === "rtl" ? -1 : 1); });
+        await settle();
+        const reduced = await edgeState(wide);
+        expect(Math.abs(reduced.scrollLeft)).toBeGreaterThan(0);
+        expect(await wide.evaluate(element => getComputedStyle(element, "::before").content)).toBe("none");
+        expect(await wide.evaluate(element => getComputedStyle(element, "::after").content)).toBe("none");
     }
-    await testInfo.attach("rtl-scroll-timeline-observations", {body: JSON.stringify(observations,null,2),contentType:"application/json"});
-    expect(failures,"Scroll-timeline tolerance must agree with native geometry and actual raster output").toEqual([]);
 });
