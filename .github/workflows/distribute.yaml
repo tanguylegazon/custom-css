@@ -11,6 +11,7 @@ on:
     paths:
       - 'src/*.css'
       - 'catalog.*'
+      - 'assets/vendor/microtip/**'
       - 'tools/**'
       - 'LICENSE'
       - 'THIRD-PARTY-LICENSES.md'
@@ -53,6 +54,9 @@ jobs:
 
       - name: Install locked development dependencies
         run: npm --prefix tools ci --ignore-scripts
+
+      - name: Verify the vendored Microtip distribution
+        run: node --test tools/scripts/verify-vendor.test.mjs
 
       - name: Verify the generated palette and catalogue script
         run: |

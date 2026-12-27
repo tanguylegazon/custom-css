@@ -17,7 +17,7 @@ For installation and the live catalogue, see the [README](../README.md).
 - `tools/`: Palette generator, report and development dependencies.
 
 The source files are concatenated and minified by GitHub Actions. The generated distribution files are published on the
-`dist` branch, alongside the catalogue's `index.html`, `catalog.css`, `catalog.js`, and license.
+`dist` branch, alongside the catalogue's HTML, CSS, JavaScript and license notices.
 Node packages are development-only and generate or verify the palette, minify the stylesheet and build the catalogue.
 The published stylesheet has no runtime dependency, and `node_modules` remains ignored.
 
@@ -328,7 +328,9 @@ Progress and meter use browser-specific bar selectors because there is no shared
 Their tracks use system colors in forced-colors mode. File pickers support the existing tone, size and shape classes.
 Dropping files uses the browser's native file-input behavior; the keyboard-accessible picker remains available.
 Unsupported styling falls back to the native control. Dialogs and popovers retain native focus, dismissal and hidden states.
-The library contains no JavaScript. The catalogue's theme controls, dialog examples and external Microtip tooltips are demonstration tools, not CSS features.
+The library contains no JavaScript. The catalogue's theme controls, dialog examples and locally vendored Microtip tooltips are demonstration tools, not CSS features.
+
+The Microtip distribution is pinned in `tools/vendor-lock.json`. Its files and license notice are verified before building; the catalogue makes no external tooltip requests.
 
 Disclosures expand smoothly where `::details-content` and `interpolate-size` are supported, with native immediate toggling elsewhere.
 Reduced motion disables the transition. Modal dialogs lock page scrolling and use a light, tone-colored backdrop.
