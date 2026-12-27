@@ -217,6 +217,34 @@ appropriate HTML element for the surrounding content, such as a `div` or an `asi
 complementary information. Convey the meaning in the text, not color alone. Callouts do not imply
 a live region or alert role; add those semantics separately only if the message warrants them.
 
+## Responsive tables
+
+Wrap a native table with `.table-scroll` to contain horizontal overflow when its contents need more space.
+The table keeps its existing layout and natural cell wrapping; scrolling depends on the available width,
+not on a viewport breakpoint.
+
+```html
+<h3 id="deployments-heading">Recent deployments</h3>
+<div class="table-scroll" role="region" tabindex="0" aria-labelledby="deployments-heading">
+    <table aria-labelledby="deployments-heading">
+        <thead><tr><th scope="col">Environment</th><th scope="col">Revision</th></tr></thead>
+        <tbody><tr><th scope="row">Production</th><td>7fa83c2</td></tr></tbody>
+    </table>
+</div>
+```
+
+A named, focusable wrapper gives keyboard users access to a potentially scrollable table even without
+interactive cells. Keep the table's native semantics. Compact tables that do not need keyboard scrolling
+can use the wrapper without additional focus or ARIA attributes.
+
+If the data needs wider columns, set `--table-scroll-min-width` on its wrapper in the site's stylesheet.
+The default does not impose a minimum width, prevent wrapping or hide native scrollbars.
+Where scroll-state queries are supported, a subtle foreground fade appears only at edges with offscreen content.
+Other browsers and forced colors retain plain native scrolling.
+Set `--table-scroll-background` to the surrounding opaque surface if it differs from `--color-bg`.
+See
+[WCAG 2.2 reflow guidance](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) for data tables.
+
 ## Footer
 
 Use `<footer>` for a distinct surface, quiet separator, supporting text and wrapping horizontal content.
