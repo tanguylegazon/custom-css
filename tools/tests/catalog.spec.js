@@ -502,6 +502,9 @@ test("native tables scroll only within their available container", async ({page}
     await expect(table.getByRole("cell", {name: "Web application"})).toHaveCSS("white-space", "normal");
     await expect(wide).toHaveAttribute("tabindex", "0");
     await expect(wide).toHaveCSS("overflow-x", "auto");
+    const hasEdgeShade = await page.evaluate(() => CSS.supports("background-attachment", "local")
+        && CSS.supports("color", "color-mix(in oklab, black, transparent)"));
+    if (hasEdgeShade) await expect(wide).toHaveCSS("background-attachment", "local, local, scroll, scroll");
 
     const overflow = locator => locator.evaluate(element => element.scrollWidth - element.clientWidth);
     const pageOverflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -524,7 +527,15 @@ test("native tables scroll only within their available container", async ({page}
     await expect(wide).toBeFocused();
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => wide.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    const heading = examples.getByRole("heading", {name: "Recent deployments"});
+    const initialHeadingX = await heading.evaluate(element => element.getBoundingClientRect().left);
+    await wide.evaluate(element => { element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2; });
+    await testInfo.attach("tables-320-middle", {
+        body: await examples.screenshot({animations: "disabled"}),
+        contentType: "image/png",
+    });
     await wide.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+    expect(await heading.evaluate(element => element.getBoundingClientRect().left)).toBeCloseTo(initialHeadingX, 1);
     const finalColumn = table.getByRole("columnheader", {name: "Status"});
     await expect.poll(() => finalColumn.evaluate(element => {
         const cell = element.getBoundingClientRect();
@@ -571,6 +582,7 @@ test("table scrolling retains visible keyboard focus in forced colors", async ({
     await expect(wrapper).toHaveCSS("outline-style", "solid");
     expect(await wrapper.evaluate(element => parseFloat(getComputedStyle(element).outlineWidth))).toBeGreaterThanOrEqual(2);
     await expect(wrapper).toHaveCSS("forced-color-adjust", "auto");
+    await expect(wrapper).toHaveCSS("background-image", "none");
     await page.keyboard.press("ArrowRight");
     await expect.poll(() => wrapper.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
 });
