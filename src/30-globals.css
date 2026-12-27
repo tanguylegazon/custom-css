@@ -41,8 +41,16 @@
         font-size: var(--font-size-h3);
     }
 
-    :is(h4, h5, h6) {
-        font-size: var(--font-size-lg);
+    h4 {
+        font-size: var(--font-size-h4);
+    }
+
+    h5 {
+        font-size: var(--font-size-h5);
+    }
+
+    h6 {
+        font-size: var(--font-size-h6);
     }
 
     :is(h1, h2, h3, h4, h5, h6, p, figure, blockquote, dl, pre, table) {

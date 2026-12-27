@@ -58,6 +58,9 @@ body {
 
 .tone-picker {
     display: flex;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    max-inline-size: 100%;
     align-items: center;
     gap: .625rem;
     color: var(--color-text-muted);
@@ -66,7 +69,7 @@ body {
 
 .tone-picker select {
     inline-size: auto;
-    min-inline-size: 8rem;
+    min-inline-size: min(8rem, 100%);
 }
 
 .catalog-intro {
@@ -104,6 +107,11 @@ body {
     justify-content: space-between;
     gap: 1rem 2rem;
     margin-block-end: 2rem;
+}
+
+.panel-head > * {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
 }
 
 .panel-head h2 {
@@ -213,6 +221,7 @@ body {
 
 .size-row > button, .size-row > .stepper {
     justify-self: start;
+    max-inline-size: 100%;
 }
 
 .size-row > input, .size-row > select {
@@ -271,13 +280,24 @@ body {
     min-inline-size: 0;
 }
 
+.spec-card > :is(label, details) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+}
+
 .spec-card > small {
     margin-block-start: -.5rem;
 }
 
 .preview-settings {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
+}
+
+.preview-options > * {
+    min-inline-size: 0;
+    max-inline-size: 100%;
 }
 
 .preview-settings > p {
@@ -294,6 +314,7 @@ body {
 
 .preview-expiry, .preview-permissions {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: .5rem;
 }
 
@@ -332,6 +353,7 @@ body {
 
 .reading-card {
     display: flex;
+    overflow-wrap: anywhere;
     flex-direction: column;
     justify-content: center;
     min-block-size: 30rem;
@@ -378,6 +400,7 @@ body {
 
 .scene-form {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     align-content: center;
     gap: 1.25rem;
     background-color: var(--color-surface);
@@ -400,12 +423,21 @@ body {
 
 .catalog-form {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;
     max-inline-size: 30rem;
 }
 
 .catalog-form.scene-form {
     max-inline-size: 100%;
+}
+
+.catalog-form :is(label, fieldset) {
+    min-inline-size: 0;
+}
+
+.catalog-form label {
+    overflow-wrap: anywhere;
 }
 
 .catalog-form label:not(:has(> input.toggle)) {
@@ -430,7 +462,9 @@ body {
 }
 
 .choice-row legend {
-    inline-size: max-content;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
 }
 
 .catalog-form label:has(:disabled) {
@@ -445,6 +479,7 @@ body {
 
 .catalog-form button {
     justify-self: start;
+    max-inline-size: 100%;
 }
 
 .theme-control {
@@ -453,6 +488,7 @@ body {
 
 .project-status {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
     margin-block-end: 1.5rem;
 }
@@ -529,7 +565,7 @@ body {
     }
 
     .content-scene {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 
     .reading-card {

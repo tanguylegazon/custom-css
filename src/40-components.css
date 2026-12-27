@@ -149,8 +149,11 @@
         --stepper-input-width: 4ch;
         --stepper-inner-height: calc(var(--control-height) - .4em - 2px);
         display: inline-flex;
+        flex-wrap: wrap;
         align-items: center;
+        justify-content: center;
         gap: 0;
+        max-inline-size: 100%;
         padding: .2em;
         border: 1px solid var(--color-border);
         border-radius: var(--stepper-radius);
@@ -160,6 +163,7 @@
     .stepper > button {
         flex: none;
         inline-size: var(--stepper-inner-height);
+        max-inline-size: 100%;
         block-size: var(--stepper-inner-height);
         min-inline-size: 0;
         min-block-size: 0;
@@ -168,6 +172,8 @@
     }
 
     .stepper > input {
+        flex: none;
+        max-inline-size: 100%;
         inline-size: calc(var(--stepper-input-width) + .8em + 2px);
         min-inline-size: 0;
         block-size: var(--stepper-inner-height);
@@ -244,6 +250,7 @@
         font-weight: 600;
         line-height: 1.2;
         text-align: center;
+        overflow-wrap: anywhere;
         text-decoration: none;
         cursor: pointer;
         transition: color var(--duration-normal) var(--ease-standard),
@@ -435,6 +442,9 @@
     }
 
     ::file-selector-button {
+        max-inline-size: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
         margin-inline-end: .75em;
         padding: 0 0 0 1.75em;
         border: 0;
@@ -484,6 +494,7 @@
 
     :where(summary) {
         display: flex;
+        overflow-wrap: anywhere;
         align-items: center;
         gap: .65em;
         list-style: none;
@@ -839,6 +850,8 @@
     }
 
     :where(legend) {
+        max-inline-size: 100%;
+        overflow-wrap: anywhere;
         padding-inline: .4em;
         color: var(--color-text-muted);
         font-weight: 600;

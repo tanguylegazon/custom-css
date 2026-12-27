@@ -773,3 +773,65 @@ test("table edge fades agree with native geometry in initial LTR and RTL", async
         expect(await wide.evaluate(element => getComputedStyle(element, "::after").content)).toBe("none");
     }
 });
+
+test("heading hierarchy and constrained steppers preserve enlarged text", async ({page}) => {
+    await page.setViewportSize({width: 320, height: 900});
+    // A portable enlarged-root stress test; native preference checks are separate.
+    await page.addStyleTag({content: "html {font-size: 32px !important;}"});
+    await expect.poll(() => page.locator("html").evaluate(element => getComputedStyle(element).fontSize)).toBe("32px");
+    const geometry = await page.evaluate(() => {
+        const specimen = document.createElement("section");
+        specimen.className = "container narrow";
+        specimen.innerHTML = "<h1>Primary heading</h1><h2>Section heading</h2><h3>Subsection heading</h3><h4>Fourth-level heading</h4><h5>Fifth-level heading</h5><h6>Sixth-level heading</h6><p>Body text</p>";
+        document.body.append(specimen);
+        const headingSizes = [...specimen.querySelectorAll("h1,h2,h3,h4,h5,h6")].map(element => parseFloat(getComputedStyle(element).fontSize));
+        const bodySize = parseFloat(getComputedStyle(specimen.querySelector("p")).fontSize);
+        const steppers = [...document.querySelectorAll(".stepper")].filter(element => element.getBoundingClientRect().width > 0).map(element => {
+            const outer = element.getBoundingClientRect();
+            const input = element.querySelector("input");
+            const style = getComputedStyle(input);
+            const textWidth = input.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+                - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth);
+            const context = document.createElement("canvas").getContext("2d");
+            context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+            const valueWidth = Math.max(context.measureText(input.value).width, context.measureText(input.max).width);
+            return {
+                textWidth,
+                valueWidth,
+                childrenFit: [...element.children].every(child => {
+                    const rect = child.getBoundingClientRect();
+                    return rect.left >= outer.left - 1 && rect.right <= outer.right + 1;
+                }),
+            };
+        });
+        const root = document.documentElement;
+        const overflow = [document.body, ...document.querySelectorAll("body *")].map(element => {
+            const rect = element.getBoundingClientRect();
+            const style = getComputedStyle(element);
+            return {tag: element.tagName, class: typeof element.className === "string" ? element.className : "", id: element.id,
+                left: rect.left, right: rect.right, width: rect.width, height: rect.height, client: element.clientWidth, scroll: element.scrollWidth,
+                overflowX: style.overflowX, parent: element.parentElement?.className, position: style.position, text: element.tagName === "LEGEND" ? element.textContent : undefined};
+        }).filter(element => element.width > 0 && element.height > 0 && (element.left < -1 || element.right > root.clientWidth + 1 || element.scroll > element.client + 1))
+            .sort((a, b) => (b.right + b.scroll - b.client) - (a.right + a.scroll - a.client)).slice(0, 40);
+        return {headingSizes, bodySize, steppers, documentFits: root.scrollWidth <= root.clientWidth, width: root.clientWidth, scrollWidth: root.scrollWidth, overflow};
+    });
+    expect(geometry.bodySize).toBe(32);
+    expect(geometry.headingSizes).toEqual([72, 56, 48, 40, 36, 32]);
+    expect(geometry.documentFits, JSON.stringify({width: geometry.width, scrollWidth: geometry.scrollWidth, overflow: geometry.overflow})).toBe(true);
+    expect(geometry.steppers.length).toBeGreaterThan(0);
+    for (const stepper of geometry.steppers) {
+        expect(stepper.childrenFit).toBe(true);
+        expect(stepper.valueWidth).toBeGreaterThan(0);
+        expect(stepper.textWidth).toBeGreaterThanOrEqual(stepper.valueWidth - 1);
+    }
+    const email = page.locator('input[name="email"]');
+    await email.fill("long-address-for-the-narrow-field@example.com");
+    await email.press("End");
+    await email.press("x");
+    await expect(email).toHaveValue("long-address-for-the-narrow-field@example.comx");
+    await expect(email).toBeFocused();
+    const cover = page.locator('input[name="cover"]');
+    await cover.setInputFiles({name: "sample.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR0sAAAAASUVORK5CYII=", "base64")});
+    expect(await cover.evaluate(input => input.files?.[0]?.name)).toBe("sample.png");
+    expect(await page.locator("html").evaluate(root => root.scrollWidth <= root.clientWidth)).toBe(true);
+});
