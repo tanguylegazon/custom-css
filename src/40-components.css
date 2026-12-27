@@ -11,8 +11,6 @@
         display: flow-root;
         min-inline-size: 0;
         padding: 1em 1.125em;
-        border: 1px solid var(--color-border);
-        border-inline-start: .25rem solid var(--color-accent);
         border-radius: var(--radius-control);
         background-color: var(--color-surface);
         color: var(--color-text);
@@ -38,6 +36,18 @@
         letter-spacing: normal;
     }
 
+    .callout > :where(h2, h3, h4, h5, h6):has(> svg) {
+        display: flex;
+        align-items: center;
+        gap: .5em;
+    }
+
+    .callout > :where(h2, h3, h4, h5, h6) > svg {
+        flex: none;
+        block-size: auto;
+        color: var(--color-accent);
+    }
+
     .callout :where(a) {
         color: var(--tone-11);
     }
@@ -52,7 +62,8 @@
         .callout {
             background-color: Canvas;
             color: CanvasText;
-            border-color: CanvasText;
+            outline: 1px solid CanvasText;
+            outline-offset: -1px;
         }
 
         .callout :where(a) {
