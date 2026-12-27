@@ -186,6 +186,37 @@ Disabled controls use the native `disabled` attribute.
 <button class="soft info" disabled>Unavailable</button>
 ```
 
+## Callouts
+
+Use `.callout` for contextual information, guidance, or status messages. Apply `.note`, `.info`,
+`.warning`, `.danger` or `.success` for a semantic tone. Without a tone class, the callout inherits
+the surrounding tone (neutral by default). Existing size utilities also apply.
+The `.rounded` variant adds `--callout-padding` to `--radius-rounded` for concentric corners around rounded
+controls. The padding defaults to `1em` on every side; adjust the single property to preserve that geometry.
+
+```html
+<aside class="callout info rounded">
+    <h3>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+            <circle cx="8" cy="8" r="6"/>
+            <path d="M8 7.5v4M8 4.5h.01" stroke-linecap="round"/>
+        </svg>
+        <span>Information</span>
+    </h3>
+    <p>Changes are visible to everyone with access to this project.</p>
+    <p><a href="/sharing/">Review sharing settings.</a></p>
+</aside>
+```
+
+A heading and icon are optional; ordinary text and paragraphs work without additional classes.
+For an icon, place your own inline SVG directly in the heading, give it the intended dimensions, and wrap the
+heading text in a `span`. The icon aligns with the first text line, including when the heading wraps.
+Decorative icons that repeat the heading meaning can use `aria-hidden="true"`.
+No icon assets are included in the stylesheet. Use an
+appropriate HTML element for the surrounding content, such as a `div` or an `aside` for
+complementary information. Convey the meaning in the text, not color alone. Callouts do not imply
+a live region or alert role; add those semantics separately only if the message warrants them.
+
 ## Footer
 
 Use `<footer>` for a distinct surface, quiet separator, supporting text and wrapping horizontal content.

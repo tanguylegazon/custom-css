@@ -1,4 +1,6 @@
 import {test, expect} from "@playwright/test";
+import {APCAcontrast, sRGBtoY} from "apca-w3";
+import {converter} from "culori";
 
 const diagnostics = new WeakMap();
 
@@ -276,4 +278,215 @@ test("narrow viewport keeps controls within the page", async ({page}, testInfo) 
         body: await page.screenshot({fullPage: true, animations: "disabled"}),
         contentType: "image/png",
     });
+});
+
+const rgb = converter("rgb");
+const luminance = color => {
+    const {r, g, b} = rgb(color);
+    return sRGBtoY([r, g, b].map(channel => Math.max(0, Math.min(255, channel * 255))));
+};
+const contrast = (text, background) => Math.abs(APCAcontrast(luminance(text), luminance(background)));
+
+test("callouts use six accessible tones with static semantics", async ({page}, testInfo) => {
+    const examples = page.locator("#callouts");
+    const callouts = examples.locator(".callout-tones .callout");
+    const allCallouts = examples.locator(".callout");
+    await expect(callouts).toHaveCount(6);
+    await expect(allCallouts).toHaveCount(9);
+    await expect(examples.locator('[role="alert"], [aria-live]')).toHaveCount(0);
+    const colors = await callouts.evaluateAll(elements => elements.map(element => {
+        const link = document.createElement("a");
+        link.href = "#installation";
+        link.textContent = "Details";
+        element.append(link);
+        const style = getComputedStyle(element);
+        const icon = element.querySelector("h4 > svg");
+        const result = {
+            background: style.backgroundColor,
+            text: getComputedStyle(element.querySelector("p")).color,
+            icon: icon ? getComputedStyle(icon).color : null,
+            link: getComputedStyle(link).color,
+            underline: getComputedStyle(link).textDecorationLine,
+            borderWidth: style.borderInlineStartWidth,
+        };
+        link.remove();
+        return result;
+    }));
+    expect(colors[0].icon).toBeNull();
+    expect(new Set(colors.slice(1).map(color => color.icon)).size).toBe(5);
+    for (const {background, text, icon, link, underline, borderWidth} of colors) {
+        expect(contrast(text, background)).toBeGreaterThanOrEqual(85);
+        expect(contrast(link, background)).toBeGreaterThanOrEqual(75);
+        if (icon) expect(contrast(icon, background)).toBeGreaterThanOrEqual(55);
+        expect(underline).toContain("underline");
+        expect(borderWidth).toBe("0px");
+    }
+
+    const neutral = callouts.first();
+    const paragraphs = neutral.locator("p");
+    await expect(paragraphs).toHaveCount(2);
+    expect(await paragraphs.first().evaluate(element => parseFloat(getComputedStyle(element).marginBlockEnd))).toBeGreaterThan(0);
+    await expect(paragraphs.last()).toHaveCSS("margin-block-end", "0px");
+    await expect(neutral.locator("a")).toHaveAttribute("href", "#installation");
+
+    for (const width of [1280, 390, 320]) {
+        await page.setViewportSize({width, height: 900});
+        await expect.poll(() => allCallouts.evaluateAll(elements => elements.every(element =>
+            element.scrollWidth <= element.clientWidth + 1
+            && element.getBoundingClientRect().right <= document.documentElement.clientWidth + 1))).toBe(true);
+        const height = Math.ceil(await examples.evaluate(element => element.getBoundingClientRect().height));
+        await page.setViewportSize({width, height: Math.max(900, height + 200)});
+        await testInfo.attach(`callouts-${width}`, {
+            body: await examples.screenshot({animations: "disabled"}),
+            contentType: "image/png",
+        });
+        await page.setViewportSize({width, height: 900});
+    }
+
+    await neutral.evaluate(element => {
+        element.dir = "rtl";
+        const text = document.createElement("p");
+        text.textContent = "x".repeat(150);
+        element.append(text);
+    });
+    await expect.poll(() => neutral.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+});
+
+test("callout icons retain their supplied size and rounded controls have concentric corners", async ({page}) => {
+    const variants = page.locator("#callouts .callout-variants .callout");
+    await expect(variants).toHaveCount(3);
+    const states = await variants.evaluateAll(elements => elements.map(element => {
+        const style = getComputedStyle(element);
+        const icon = element.querySelector("svg");
+        const button = element.querySelector("button");
+        const box = element.getBoundingClientRect();
+        const control = button.getBoundingClientRect();
+        return {
+            iconWidth: icon.getBoundingClientRect().width,
+            iconHeight: icon.getBoundingClientRect().height,
+            radius: parseFloat(style.borderTopRightRadius),
+            buttonRadius: parseFloat(getComputedStyle(button).borderTopRightRadius),
+            padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(parseFloat),
+            gapRight: box.right - control.right,
+            gapBottom: box.bottom - control.bottom,
+            rounded: element.classList.contains("rounded"),
+            bodyLeft: element.querySelector("p").getBoundingClientRect().left - box.left,
+            iconLeft: icon.getBoundingClientRect().left - box.left,
+        };
+    }));
+    expect(states.map(state => state.iconWidth)).toEqual([16, 16, 20]);
+    expect(states.map(state => state.iconHeight)).toEqual([16, 16, 20]);
+    for (const state of states) {
+        expect(new Set(state.padding).size).toBe(1);
+        const padding = state.padding[0];
+        expect(state.gapRight).toBeCloseTo(padding, 1);
+        expect(state.gapBottom).toBeCloseTo(padding, 1);
+        expect(state.bodyLeft).toBeCloseTo(padding, 1);
+        expect(state.iconLeft).toBeCloseTo(padding, 1);
+        if (state.rounded) expect(state.radius).toBeCloseTo(state.buttonRadius + padding, 1);
+        else expect(state.radius).toBeLessThan(state.buttonRadius + padding);
+    }
+
+    await page.setViewportSize({width: 320, height: 900});
+    const rounded = variants.last();
+    await rounded.evaluate(element => { element.dir = "rtl"; });
+    await expect.poll(() => rounded.evaluate(element => {
+        const icon = element.querySelector("svg").getBoundingClientRect();
+        const text = element.querySelector("h4 > span").getBoundingClientRect();
+        return icon.left >= text.right && element.scrollWidth <= element.clientWidth + 1;
+    })).toBe(true);
+});
+
+test("optional callout icons align with the first line at any supplied size", async ({page}) => {
+    await page.setViewportSize({width: 320, height: 900});
+    const result = await page.locator("#callouts").evaluate(examples => {
+        const sample = examples.querySelector(".callout-variants .callout");
+        const plain = document.createElement("div");
+        plain.className = "callout";
+        const plainHeading = document.createElement("h4");
+        plainHeading.textContent = "Plain heading";
+        plain.append(plainHeading);
+        examples.append(plain);
+        const plainDisplay = getComputedStyle(plainHeading).display;
+        plain.remove();
+
+        const cases = [];
+        for (const size of [16, 18, 20]) {
+            for (const custom of [false, true]) {
+                for (const direction of ["ltr", "rtl"]) {
+                    for (const wrapped of [false, true]) {
+                        const callout = sample.cloneNode(true);
+                        callout.dir = direction;
+                        callout.style.maxInlineSize = "15rem";
+                        const heading = callout.querySelector("h4");
+                        const icon = heading.querySelector("svg");
+                        const text = heading.querySelector("span");
+                        icon.setAttribute("width", String(size));
+                        icon.setAttribute("height", String(size));
+                        text.textContent = "First line";
+                        if (wrapped) text.append(document.createElement("br"), "Second line");
+                        if (custom) {
+                            heading.style.fontFamily = "ui-monospace, monospace";
+                            heading.style.fontSize = "20px";
+                            heading.style.lineHeight = "1.85";
+                        }
+                        examples.append(callout);
+                        const iconRect = icon.getBoundingClientRect();
+                        const textRect = text.getBoundingClientRect();
+                        const lineHeight = parseFloat(getComputedStyle(text).lineHeight);
+                        cases.push({
+                            size,
+                            custom,
+                            direction,
+                            wrapped,
+                            width: iconRect.width,
+                            height: iconRect.height,
+                            lineHeight,
+                            textHeight: textRect.height,
+                            centerOffset: iconRect.top + iconRect.height / 2 - (textRect.top + lineHeight / 2),
+                            order: direction === "rtl" ? iconRect.left >= textRect.right - .1
+                                : iconRect.right <= textRect.left + .1,
+                            fits: callout.scrollWidth <= callout.clientWidth + 1,
+                        });
+                        callout.remove();
+                    }
+                }
+            }
+        }
+        return {plainDisplay, cases};
+    });
+    expect(result.plainDisplay).toBe("block");
+    expect(result.cases).toHaveLength(24);
+    for (const size of result.cases) {
+        expect(size.width, JSON.stringify(size)).toBeCloseTo(size.size, 1);
+        expect(size.height, JSON.stringify(size)).toBeCloseTo(size.size, 1);
+        expect(Math.abs(size.centerOffset), JSON.stringify(size)).toBeLessThan(.2);
+        expect(size.order, JSON.stringify(size)).toBe(true);
+        expect(size.fits, JSON.stringify(size)).toBe(true);
+        if (size.wrapped) expect(size.textHeight).toBeGreaterThan(size.lineHeight * 1.5);
+        else expect(size.textHeight).toBeCloseTo(size.lineHeight, 1);
+        if (size.custom) expect(size.lineHeight).toBeCloseTo(37, 1);
+    }
+});
+
+test("forced colors retain readable callouts and their boundary", async ({page, browserName}) => {
+    test.skip(browserName !== "chromium", "Forced-colors emulation is qualified in Chromium.");
+    await page.emulateMedia({forcedColors: "active"});
+    expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
+    const states = await page.locator("#callouts .callout").evaluateAll(elements => elements.map(element => {
+        const style = getComputedStyle(element);
+        return {
+            boundary: style.outlineColor,
+            outlineStyle: style.outlineStyle,
+            foreground: style.color,
+            background: style.backgroundColor,
+            adjustment: style.forcedColorAdjust,
+        };
+    }));
+    for (const state of states) {
+        expect(state.boundary).toBe(state.foreground);
+        expect(state.outlineStyle).toBe("solid");
+        expect(state.foreground).not.toBe(state.background);
+        expect(state.adjustment).toBe("auto");
+    }
 });
