@@ -805,14 +805,14 @@ test("heading hierarchy and constrained steppers preserve enlarged text", async 
             };
         });
         const root = document.documentElement;
-        const overflow = [...document.querySelectorAll("body *")].filter(element => {
+        const overflow = [document.body, ...document.querySelectorAll("body *")].map(element => {
             const rect = element.getBoundingClientRect();
-            return rect.width > 0 && rect.height > 0 && (rect.left < -1 || rect.right > root.clientWidth + 1)
-                && !element.closest(".table-scroll, pre, [hidden], [popover], .theme-switch-menu");
-        }).slice(0, 20).map(element => {
-            const rect = element.getBoundingClientRect();
-            return {tag: element.tagName, class: typeof element.className === "string" ? element.className : "", left: rect.left, right: rect.right};
-        });
+            const style = getComputedStyle(element);
+            return {tag: element.tagName, class: typeof element.className === "string" ? element.className : "", id: element.id,
+                left: rect.left, right: rect.right, width: rect.width, height: rect.height, client: element.clientWidth, scroll: element.scrollWidth,
+                overflowX: style.overflowX, parent: element.parentElement?.className, position: style.position};
+        }).filter(element => element.width > 0 && element.height > 0 && (element.left < -1 || element.right > root.clientWidth + 1 || element.scroll > element.client + 1))
+            .sort((a, b) => (b.right + b.scroll - b.client) - (a.right + a.scroll - a.client)).slice(0, 40);
         return {headingSizes, bodySize, steppers, documentFits: root.scrollWidth <= root.clientWidth, width: root.clientWidth, scrollWidth: root.scrollWidth, overflow};
     });
     expect(geometry.bodySize).toBe(32);

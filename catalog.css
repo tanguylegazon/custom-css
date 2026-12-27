@@ -452,7 +452,9 @@ body {
 }
 
 .choice-row legend {
-    inline-size: max-content;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
 }
 
 .catalog-form label:has(:disabled) {
