@@ -671,14 +671,15 @@ test("table edge fades agree with native geometry in initial LTR and RTL", async
         const before = getComputedStyle(element, "::before"), after = getComputedStyle(element, "::after");
         const box = element.getBoundingClientRect(), table = element.querySelector("table").getBoundingClientRect();
         return {fade: [Number(before.opacity), Number(after.opacity)], direction: getComputedStyle(element).direction,
+            fadeWidth: [parseFloat(before.inlineSize), parseFloat(after.inlineSize)],
             scrollLeft: element.scrollLeft, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth,
             tableWidth: table.width, overflowLeft: box.left - table.left, overflowRight: table.right - box.right};
     });
-    const score = (visible, hidden) => {
+    const score = (visible, hidden, fadeWidth) => {
         const a = PNG.sync.read(visible), b = PNG.sync.read(hidden);
         expect([a.width, a.height]).toEqual([b.width, b.height]);
         const differences = [0, 0];
-        const strip = Math.min(12, Math.floor(a.width / 2));
+        const strip = Math.min(Math.ceil(fadeWidth), Math.floor(a.width / 2));
         for (let y = 0; y < a.height - 16; y++) {
             for (let offset = 0; offset < strip; offset++) {
                 for (let side = 0; side < 2; side++) {
@@ -715,7 +716,10 @@ test("table edge fades agree with native geometry in initial LTR and RTL", async
         await expect(wide).toHaveCSS("direction", direction);
         expect(await page.evaluate(() => CSS.supports("animation-timeline", "scroll(nearest inline)") && CSS.supports("animation-range", "1px 2px"))).toBe(true);
         await wide.focus();
-        const intrinsic = (await edgeState(wide)).tableWidth;
+        const initial = await edgeState(wide);
+        const root = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+        expect(initial.fadeWidth).toEqual([.875 * root, .875 * root]);
+        const intrinsic = initial.tableWidth;
         for (const [position, ratio] of [["start", 0], ["middle", .5], ["end", 1]]) {
             await wide.evaluate((element, value) => {
                 const [factor, dir] = value;
@@ -732,7 +736,7 @@ test("table edge fades agree with native geometry in initial LTR and RTL", async
             const withoutFade = await wide.screenshot({animations: "allow"});
             await zero.evaluate(element => element.remove());
             await wide.evaluate(element => { element.style.removeProperty("--table-scroll-background"); });
-            const pixels = score(probe, withoutFade), pixelFlags = pixels.map(value => value > 0 ? 1 : 0);
+            const pixels = score(probe, withoutFade, state.fadeWidth[0]), pixelFlags = pixels.map(value => value > 0 ? 1 : 0);
             const geometryFlags = [state.overflowLeft > 1 ? 1 : 0, state.overflowRight > 1 ? 1 : 0];
             expect(pixelFlags).toEqual(physical);
             expect(geometryFlags).toEqual(physical);

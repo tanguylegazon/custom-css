@@ -103,7 +103,7 @@
                 grid-area: 1 / 1;
                 position: sticky;
                 align-self: stretch;
-                inline-size: .75rem;
+                inline-size: .875rem;
                 pointer-events: none;
                 z-index: 1;
                 opacity: 0;
