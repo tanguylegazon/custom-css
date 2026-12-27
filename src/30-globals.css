@@ -21,14 +21,7 @@
         line-height: var(--line-height-body);
     }
 
-    main {
-        inline-size: min(calc(100% - 2rem), var(--content-width));
-        margin-inline: auto;
-        padding-block: clamp(1rem, 4vw, 4rem);
-    }
-
     :is(h1, h2, h3, h4, h5, h6) {
-        max-inline-size: 30ch;
         color: var(--color-text);
         line-height: var(--line-height-heading);
         font-weight: 600;
@@ -57,7 +50,6 @@
     }
 
     :is(p, li, dd, blockquote) {
-        max-inline-size: var(--reading-width);
         text-wrap: pretty;
     }
 

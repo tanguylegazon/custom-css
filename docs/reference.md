@@ -317,6 +317,38 @@ Single-value selects use a theme-aware CSS chevron. Multiple and explicitly size
 Use the native `<hr>` element for a full-width separator. It has no margin or block height,
 so surrounding layout spacing remains entirely under the site's control.
 
+## Layout containers
+
+Use an explicit container to center content and set its available inline width.
+
+```html
+<main class="container">...</main>
+<article class="container narrow">...</article>
+<section class="container full">...</section>
+```
+
+The normal container has a maximum **content width** of `75rem`, the narrow container
+`40rem`, and the full container no maximum. All three are fluid and include
+`1.25rem` of horizontal padding on each side, including at the widest viewport.
+With the default border-box sizing, the maximum outer width is the content width
+plus the two gutters. Vertical spacing is independent of the container.
+
+The normal and narrow limits use `--content-width` and `--content-width-narrow`;
+`--container-gutter` controls the padding. A particular container can override
+`--container-max` when its content needs a different limit.
+
+Choose one container for each layout region. If intentionally nesting a container
+inside a region that already provides the gutters, set its local
+`--container-gutter: 0` to avoid adding them twice. A full container fills its
+containing block, not necessarily the viewport.
+
+Bare `main`, headings, paragraphs, list items, description details and quotations
+no longer impose layout widths. Migrate existing page wrappers by adding a
+container class where a centered width is needed; retain any page-specific
+vertical spacing. The existing `--reading-width` token remains available for
+explicit custom styles, but the library no longer applies it automatically.
+
+
 ## Native elements
 
 Native HTML elements need no extra classes. They follow the theme in light and dark modes.

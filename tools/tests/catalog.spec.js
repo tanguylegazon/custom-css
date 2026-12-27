@@ -490,3 +490,59 @@ test("forced colors retain readable callouts and their boundary", async ({page, 
         expect(state.adjustment).toBe("auto");
     }
 });
+
+
+test("containers opt in to a fluid content width and consistent gutters", async ({page}) => {
+    for (const width of [320, 390, 1600]) {
+        await page.setViewportSize({width, height: 900});
+        const result = await page.evaluate(() => {
+            const fixture = document.createElement("div");
+            fixture.style.cssText = "position:absolute;inset:0 auto auto 0;inline-size:100%;visibility:hidden";
+            fixture.innerHTML = `
+                <main data-probe="bare">
+                    <h1>Heading</h1><p>Paragraph</p><ul><li>List</li></ul>
+                    <dl><dd>Description</dd></dl><blockquote>Quote</blockquote>
+                </main>
+                <div class="container" data-probe="normal"></div>
+                <div class="container narrow" data-probe="narrow"></div>
+                <div class="container full" data-probe="full"></div>
+                <div class="container" data-probe="custom" style="--container-max:50rem;--container-gutter:2rem"></div>
+                <div class="container" data-probe="parent">
+                    <div class="container narrow" data-probe="nested" style="--container-gutter:0"></div>
+                </div>
+            `;
+            document.body.append(fixture);
+            const measure = name => {
+                const element = fixture.querySelector(`[data-probe="${name}"]`);
+                const style = getComputedStyle(element);
+                const rectangle = element.getBoundingClientRect();
+                const start = parseFloat(style.paddingInlineStart);
+                const end = parseFloat(style.paddingInlineEnd);
+                return {width: rectangle.width, x: rectangle.x, content: rectangle.width - start - end, start, end};
+            };
+            const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
+            const available = fixture.getBoundingClientRect().width;
+            const geometry = Object.fromEntries(["bare", "normal", "narrow", "full", "custom", "parent", "nested"].map(name => [name, measure(name)]));
+            const automaticLimits = [...fixture.querySelectorAll("h1,p,li,dd,blockquote")].map(element => getComputedStyle(element).maxInlineSize);
+            fixture.remove();
+            return {root, available, geometry, automaticLimits};
+        });
+        const {root, available, geometry, automaticLimits} = result;
+        const gutter = 1.25 * root;
+        for (const [name, limit] of [["normal", 75 * root], ["narrow", 40 * root], ["full", Infinity], ["custom", 50 * root]]) {
+            const expectedGutter = name === "custom" ? 2 * root : gutter;
+            const content = Math.min(available - 2 * expectedGutter, limit);
+            expect(geometry[name].content).toBeCloseTo(content, 1);
+            expect(geometry[name].start).toBeCloseTo(expectedGutter, 1);
+            expect(geometry[name].end).toBeCloseTo(expectedGutter, 1);
+            expect(geometry[name].x).toBeCloseTo((available - geometry[name].width) / 2, 1);
+        }
+        expect(geometry.bare.width).toBeCloseTo(available, 1);
+        expect(geometry.bare.start).toBe(0);
+        expect(geometry.bare.end).toBe(0);
+        expect(automaticLimits).toEqual(["none", "none", "none", "none", "none"]);
+        expect(geometry.nested.content).toBeCloseTo(Math.min(geometry.parent.content, 40 * root), 1);
+        expect(geometry.nested.start).toBe(0);
+        expect(geometry.nested.end).toBe(0);
+    }
+});

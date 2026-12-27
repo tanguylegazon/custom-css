@@ -25,6 +25,8 @@
 
         /* Layout and shape */
         --content-width: 75rem;
+        --content-width-narrow: 40rem;
+        --container-gutter: 1.25rem;
         --reading-width: 65ch;
         --space-flow: 1.25rem;
         --scroll-offset: 0px;
