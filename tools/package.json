@@ -4,10 +4,12 @@
     "type": "module",
     "scripts": {
         "palette": "node scripts/palette.mjs",
-        "palette:check": "node scripts/palette.mjs --check"
+        "palette:check": "node scripts/palette.mjs --check",
+        "build": "node scripts/build-distribution.mjs"
     },
     "devDependencies": {
         "apca-w3": "0.1.9",
+        "csso-cli": "4.0.2",
         "culori": "4.0.2"
     }
 }

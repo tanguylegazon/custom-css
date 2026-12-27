@@ -2,9 +2,12 @@ name: Deploy for distribution
 
 on:
   workflow_dispatch:
+  pull_request:
   push:
     branches:
       - main
+    tags:
+      - 'v*'
     paths:
       - 'src/*.css'
       - 'catalog.*'
@@ -12,58 +15,130 @@ on:
       - 'LICENSE'
       - 'THIRD-PARTY-LICENSES.md'
       - '.github/workflows/distribute.yaml'
+      - '.github/workflows/purge-cache.yaml'
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
-  group: distribution
-  cancel-in-progress: true
+  group: distribution-${{ github.ref_type == 'tag' && 'release' || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  distribute:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      source: ${{ steps.source.outputs.commit }}
+      tree: ${{ steps.artifact.outputs.tree }}
+      manifest: ${{ steps.artifact.outputs.manifest }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Install Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - name: Identify source commit
+        id: source
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: tools/package-lock.json
 
-      - name: Install development dependencies
-        run: npm --prefix tools ci
+      - name: Install locked development dependencies
+        run: npm --prefix tools ci --ignore-scripts
 
-      - name: Verify generated palette
-        run: npm --prefix tools run palette:check
-
-      - name: Check catalogue script
-        run: node --check catalog.js
-
-      - name: Build CSS files
+      - name: Verify the generated palette and catalogue script
         run: |
-          cat src/*.css > custom.css
-          npx --yes csso-cli@4.0.2 -i "custom.css" -o "custom.min.css" --comments first-exclamation
+          npm --prefix tools run palette:check
+          node --check catalog.js
 
-      - name: Build catalogue
+      - name: Build and verify distribution
+        id: artifact
         run: |
-          node --input-type=module <<'JS'
-          import {readFileSync, writeFileSync} from 'node:fs';
-          const source = readFileSync('catalog.html', 'utf8');
-          const catalog = source.replace(/(?:[ \t]*<link rel="stylesheet" href="src\/[^"\r\n]+\.css">\r?\n)+/, '    <link rel="stylesheet" href="custom.min.css">\n');
-          if (catalog === source) throw new Error('Catalogue source stylesheets not found');
-          writeFileSync('index.html', catalog);
-          JS
+          mkdir "$RUNNER_TEMP/distribution"
+          npm --prefix tools run build -- "$RUNNER_TEMP/distribution/dist"
+          bash tools/scripts/release-artifact.sh build "$RUNNER_TEMP/distribution" >> "$GITHUB_OUTPUT"
 
-      - name: Push to distribution branch
+      - name: Upload verified distribution
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: distribution
+          path: ${{ runner.temp }}/distribution/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.source }}
+
+      - name: Download verified distribution
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distribution
+          path: ${{ runner.temp }}/distribution
+
+      - name: Verify the distribution and publish the legacy branch
+        id: publish
+        env:
+          SOURCE_COMMIT: ${{ needs.build.outputs.source }}
+          EXPECTED_TREE: ${{ needs.build.outputs.tree }}
+          EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest }}
         run: |
-          git config --local user.name "github-actions[bot]"
-          git config --local user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout --orphan dist
-          git reset
-          git add -f custom.min.css index.html catalog.css catalog.js LICENSE THIRD-PARTY-LICENSES.md
-          git commit -m "[bot] Build distribution files"
-          git push --force origin dist
+          bash tools/scripts/release-artifact.sh verify "$RUNNER_TEMP/distribution" "$EXPECTED_TREE" "$EXPECTED_MANIFEST"
+          bash tools/scripts/publish-distribution.sh "$SOURCE_COMMIT" "$EXPECTED_TREE"
+
+  purge:
+    needs: publish
+    if: needs.publish.result == 'success'
+    permissions: {}
+    uses: ./.github/workflows/purge-cache.yaml
+
+  prepare-release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout reviewed version
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+
+      - name: Download verified distribution
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distribution
+          path: ${{ runner.temp }}/distribution
+
+      - name: Verify the distribution and create the release draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_COMMIT: ${{ needs.build.outputs.source }}
+          EXPECTED_TREE: ${{ needs.build.outputs.tree }}
+          EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest }}
+        run: |
+          bash tools/scripts/release-artifact.sh verify "$RUNNER_TEMP/distribution" "$EXPECTED_TREE" "$EXPECTED_MANIFEST"
+          bash tools/scripts/prepare-release.sh "$SOURCE_COMMIT" "$RUNNER_TEMP/distribution"
