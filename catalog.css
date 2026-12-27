@@ -243,8 +243,15 @@ main {
     margin: -.5rem 0 0;
 }
 
-.callout-examples {
+.callout-examples, .table-examples {
     margin-block-start: 2rem;
+}
+
+.table-examples caption {
+    padding-block-end: .5rem;
+    color: var(--color-text);
+    font-weight: 600;
+    text-align: start;
 }
 
 .callout-variants {
