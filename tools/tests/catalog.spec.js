@@ -40,13 +40,29 @@ test("loads local styles and switches themes without losing the selection", asyn
     const themeSwitch = page.locator(".theme-switch");
     const body = page.locator("body");
     const background = () => body.evaluate(element => getComputedStyle(element).backgroundColor);
+    // Compare settled colors to the specific palette tokens. A browser may
+    // serialize an interpolating color differently even before a visible change.
+    const expectedBackground = scheme => body.evaluate((element, theme) => {
+        const probe = document.createElement("span");
+        probe.hidden = true;
+        probe.style.backgroundColor = `var(--palette-${theme}-neutral-1)`;
+        probe.style.transitionProperty = "none";
+        element.append(probe);
+        const color = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return color;
+    }, scheme);
+    const opposite = colorScheme === "dark" ? "light" : "dark";
+    const automatic = await expectedBackground(colorScheme);
+    const explicit = await expectedBackground(opposite);
+    expect(explicit).not.toBe(automatic);
 
     expect(await page.evaluate(() => [...document.querySelectorAll('link[rel="stylesheet"]')]
         .filter(link => new URL(link.href).origin === location.origin)
         .every(link => link.sheet !== null))).toBe(true);
     await expect(themeSwitch).toHaveAttribute("data-selected", "auto");
     await expect(page.locator(".theme-switch-button[data-theme-value=auto]")).toHaveAttribute("aria-pressed", "true");
-    const automatic = await background();
+    await expect.poll(background).toBe(automatic);
     await testInfo.attach("catalogue", {
         body: await page.screenshot({fullPage: true, animations: "disabled"}),
         contentType: "image/png",
@@ -66,20 +82,21 @@ test("loads local styles and switches themes without losing the selection", asyn
         contentType: "application/json",
     });
 
-    const opposite = colorScheme === "dark" ? "light" : "dark";
     await themeSwitch.locator("summary").click();
     await themeSwitch.locator(`[data-theme-value="${opposite}"]`).click();
     await expect(root).toHaveAttribute("data-theme", opposite);
     await expect(themeSwitch).toHaveAttribute("data-selected", opposite);
-    await expect.poll(background).not.toBe(automatic);
-    const explicit = await background();
+    await expect.poll(background).toBe(explicit);
     await page.reload();
     await expect(root).toHaveAttribute("data-theme", opposite);
+    await expect(themeSwitch).toHaveAttribute("data-selected", opposite);
+    await expect(themeSwitch.locator(`[data-theme-value="${opposite}"]`)).toHaveAttribute("aria-pressed", "true");
     await expect.poll(background).toBe(explicit);
 
     await themeSwitch.locator("summary").click();
     await themeSwitch.locator("[data-theme-value=auto]").click();
     await expect(root).not.toHaveAttribute("data-theme", /./);
+    await expect(themeSwitch).toHaveAttribute("data-selected", "auto");
     await expect.poll(background).toBe(automatic);
 });
 
