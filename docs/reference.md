@@ -38,9 +38,13 @@ GitHub latest are verified, npm latest is advanced and only that same version's 
 If either registry is interrupted, the same pending release is resumed before a new version is planned.
 There is no atomic transaction across the two registries; mismatched bytes or unexpected tags stop publication.
 
-The workflow initially runs by explicit dispatch. `verify` produces only workflow artifacts;
-`prepare` prepares a draft; `release` reconciles the release. Automatic triggering is enabled after
-first-package setup. Enable immutable releases in GitHub settings before the first publication.
+The workflow runs automatically after a successful relevant main-push distribution build, waiting for Quality on the exact source, only when the repository variable
+`RELEASE_ENABLED` is exactly `true`. `verify` produces only workflow artifacts; `prepare` prepares a draft;
+`release` reconciles the release under the same activation gate. It consumes the exact successful distribution run's
+verified artifact rather than rebuilding the stylesheet. Documentation-only pushes do not initiate builds or releases;
+the next eligible release includes the README at its reviewed source. An intervening documentation change does not
+invalidate an eligible source that remains in main's history. A pending draft always takes precedence over newer commits.
+If its artifact has expired, rerun the original distribution workflow for that source before resuming. Enable the variable only after first-package setup. Enable immutable releases in GitHub settings before the first publication.
 Configure npm's trusted publisher for the exact `release.yaml` workflow, allowing direct publication and
 dist-tag management. No persistent npm token is needed. A new package may require a first verified
 tarball publication with the owner's 2FA; configure trusted publishing immediately before its first

@@ -151,3 +151,41 @@ test("release manifest rejects modified bytes and GitHub/npm CSS mismatch",async
         assert.throws(()=>verifyAssetDirectory(out,"1.0.0",manifest()),/asset bytes differ/);
     }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test("exact own-main distribution witness and artifact, no external calls",async()=>{
+    const {distributionArtifact,verifyDistributionWitness}=await import("./release.mjs");
+    const repo={id:123,full_name:"tanguylegazon/custom-css"};
+    const run={id:456,path:".github/workflows/distribute.yaml",head_sha:source,head_branch:"main",event:"push",status:"completed",conclusion:"success",head_repository:repo,repository:repo};
+    const artifact={id:789,name:"distribution",expired:false,digest:"sha256:"+"d".repeat(64),workflow_run:{id:run.id,head_sha:source,head_branch:"main",head_repository_id:repo.id,repository_id:repo.id}};
+    const api=endpoint=>{
+        if(endpoint.includes("/actions/workflows/"))return {workflow_runs:[run]};
+        if(endpoint.includes("/artifacts?"))return {artifacts:[artifact]};
+        if(endpoint.endsWith("/actions/runs/456"))return run;
+        if(endpoint.endsWith("/actions/artifacts/789"))return artifact;
+        throw Error("Unexpected API fixture");
+    };
+    const witness=await distributionArtifact(source,{api,attempts:1});
+    assert.deepEqual(witness,{runId:456,artifactId:789,digest:artifact.digest});
+    assert.doesNotThrow(()=>verifyDistributionWitness(source,witness,{api}));
+    for(const [key,value] of Object.entries({path:"other.yaml",head_sha:nextSource,head_branch:"other",event:"pull_request",status:"in_progress",conclusion:"failure",head_repository:{...repo,full_name:"fork/custom-css"}})){
+        const old=run[key];run[key]=value;
+        await assert.rejects(distributionArtifact(source,{api,attempts:1}),/unavailable/);
+        run[key]=old;
+    }
+    artifact.expired=true;
+    await assert.rejects(distributionArtifact(source,{api,attempts:1}),/unavailable/);
+    artifact.expired=false;
+    artifact.digest="sha256:"+"e".repeat(64);
+    assert.throws(()=>verifyDistributionWitness(source,witness,{api}),/digest changed/);
+    artifact.workflow_run.head_repository_id=999;
+    await assert.rejects(distributionArtifact(source,{api,attempts:1}),/unavailable/);
+});
+test("Quality pairing waits only a bounded time and ignores PR results",async()=>{
+    const {waitForQuality}=await import("./release.mjs");
+    const quality={path:".github/workflows/quality.yaml",head_sha:source,head_branch:"main",event:"push",status:"in_progress",conclusion:null,head_repository:{full_name:"tanguylegazon/custom-css"}};
+    let calls=0;
+    await waitForQuality(source,{api:()=>{calls++;return {workflow_runs:[calls===2?{...quality,status:"completed",conclusion:"success"}:quality]}},attempts:3,delayMs:0});
+    assert.equal(calls,2);
+    await assert.rejects(waitForQuality(source,{api:()=>({workflow_runs:[{...quality,status:"completed",conclusion:"failure"}]}),attempts:3,delayMs:0}),/did not pass/);
+    await assert.rejects(waitForQuality(source,{api:()=>({workflow_runs:[{...quality,event:"pull_request",status:"completed",conclusion:"success"}]}),attempts:2,delayMs:0}),/has not completed/);
+});

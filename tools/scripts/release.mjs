@@ -285,22 +285,87 @@ function gitCommits(source, previousSource) {
     return commits;
 }
 
+function exactDistributionRun(run, source) {
+    return run.path === ".github/workflows/distribute.yaml" && run.head_sha === source &&
+        run.head_branch === "main" && run.event === "push" && run.status === "completed" &&
+        run.conclusion === "success" && run.head_repository?.full_name === repository &&
+        run.repository?.full_name === repository;
+}
+
+function exactDistributionArtifact(artifact, run, source) {
+    return artifact.name === "distribution" && artifact.expired === false &&
+        /^sha256:[a-f0-9]{64}$/.test(artifact.digest ?? "") &&
+        artifact.workflow_run?.id === run.id &&
+        artifact.workflow_run?.head_sha === source &&
+        artifact.workflow_run?.head_branch === "main" &&
+        artifact.workflow_run?.head_repository_id === run.head_repository.id &&
+        artifact.workflow_run?.repository_id === run.repository.id &&
+        Number.isSafeInteger(artifact.id);
+}
+
+export async function distributionArtifact(source, {api = ghJson, attempts = 7, delayMs = 10000} = {}) {
+    assert.match(source,sourcePattern);
+    for(let attempt=0;attempt<attempts;attempt++) {
+        const runs=api(`repos/${repository}/actions/workflows/distribute.yaml/runs?event=push&branch=main&head_sha=${source}&status=success`).workflow_runs;
+        for(const run of runs.filter(r=>exactDistributionRun(r,source))) {
+            const artifacts=api(`repos/${repository}/actions/runs/${run.id}/artifacts?name=distribution`).artifacts
+                .filter(a=>exactDistributionArtifact(a,run,source));
+            assert.ok(artifacts.length<=1,"Ambiguous exact distribution artifacts");
+            if(artifacts.length===1)return {runId:run.id, artifactId:artifacts[0].id, digest:artifacts[0].digest};
+        }
+        if(attempt+1<attempts)await new Promise(resolve=>setTimeout(resolve,delayMs));
+    }
+    throw Error("Exact successful distribution artifact is unavailable; rerun the original distribution workflow for this source before resuming.");
+}
+
+export function verifyDistributionWitness(source,witness,{api=ghJson}={}) {
+    assert.ok(Number.isSafeInteger(witness?.runId) && Number.isSafeInteger(witness?.artifactId));
+    const run=api(`repos/${repository}/actions/runs/${witness.runId}`);
+    const artifact=api(`repos/${repository}/actions/artifacts/${witness.artifactId}`);
+    assert.equal(run.id,witness.runId);
+    assert.equal(artifact.id,witness.artifactId);
+    assert.ok(exactDistributionRun(run,source),"Distribution run does not qualify");
+    assert.ok(exactDistributionArtifact(artifact,run,source),"Distribution artifact does not qualify");
+    assert.equal(artifact.digest,witness.digest,"Distribution artifact digest changed");
+}
+
+export async function waitForQuality(source,{api=ghJson,attempts=13,delayMs=10000}={}) {
+    assert.match(source,sourcePattern);
+    for(let attempt=0;attempt<attempts;attempt++) {
+        const runs=api(`repos/${repository}/actions/workflows/quality.yaml/runs?event=push&branch=main&head_sha=${source}`).workflow_runs
+            .filter(r=>r.path===".github/workflows/quality.yaml" && r.head_sha===source &&
+                r.head_branch==="main" && r.event==="push" && r.head_repository?.full_name===repository);
+        if(runs.some(r=>r.status==="completed" && r.conclusion==="success"))return;
+        if(runs.length>0 && runs.every(r=>r.status==="completed"))throw Error("Exact Quality did not pass; rerun it before releasing this source.");
+        if(attempt+1<attempts)await new Promise(resolve=>setTimeout(resolve,delayMs));
+    }
+    throw Error("Exact Quality has not completed; resume after it passes.");
+}
+
 async function registryPlan(source) {
     const state = await registryState();
     const step = releaseStep(state);
     if (step.action !== "plan") {
+        await waitForQuality(step.source);
         verifySource(step.source);
         const row = findRelease(step.version);
-        return {...step, notes: row.body ?? ""};
+        return {...step, notes: row.body ?? "", distribution: await distributionArtifact(step.source)};
     }
-    verifySource(source, {tip: true});
-    if (state.published) await verifyBaseline(state.published);
+    assert.match(source,sourcePattern);
+    if(state.published) {
+        const ahead=ghJson(`repos/${repository}/compare/${state.published.source}...${source}`).status;
+        if(ahead==="identical"||ahead==="behind")return {action:"no-release",reason:"Already released"};
+        assert.equal(ahead,"ahead","Release source is not after the last released source");
+    }
+    await waitForQuality(source);
+    verifySource(source);
+    if(state.published)await verifyBaseline(state.published);
     const result = await planRelease({
         commits: gitCommits(source, state.published?.source),
         previous: step.previous, previousSource: state.published?.source,
         source,
     });
-    return result ? {action: "plan", ...result} : {action: "no-release"};
+    return result ? {action: "plan", ...result, distribution: await distributionArtifact(source)} : {action: "no-release"};
 }
 
 function manifestText(directory, version) {
@@ -408,7 +473,7 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
         async createDraft(candidate){
             const {version,source,notes}=candidate;
             exact({version,source});
-            verifySource(source,{tip:true});
+            verifySource(source);
             ensureTagAbsent(version);
             const notesFile=join(mkdtempSync(join(tmpdir(),"css-release-notes-")),"notes.md");
             try{
@@ -482,6 +547,7 @@ async function cli() {
     }else if(mode==="publish"){
         const [planFile,directory,expectedManifest,publicationMode]=args;
         assert.ok(["prepare","release"].includes(publicationMode));
+        if(publicationMode==="release")assert.equal(process.env.RELEASE_ENABLED,"true","Publication activation is not enabled");
         assert.equal(process.env.GITHUB_ACTIONS,"true");
         assert.equal(process.env.GITHUB_REPOSITORY,repository);
         assert.equal(process.env.GITHUB_REF,"refs/heads/main");
@@ -491,6 +557,7 @@ async function cli() {
         assert.match(expectedManifest,/^[a-f0-9]{64}$/);
         const plan=JSON.parse(readFileSync(planFile,"utf8"));
         verifySource(plan.source);
+        verifyDistributionWitness(plan.source,plan.distribution);
         assert.equal(command("git",["rev-parse","HEAD"]).trim(),plan.source);
         const adapter=createRegistryAdapter(plan,directory,expectedManifest);
         console.log(await publishSequence(adapter,plan.action==="plan"?plan:null,{prepareOnly:publicationMode==="prepare"}));

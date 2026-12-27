@@ -11,6 +11,15 @@ on:
           - verify
           - prepare
           - release
+      source:
+        description: Exact reviewed main commit for recovery (optional)
+        required: false
+        type: string
+
+  workflow_run:
+    workflows: [Build distribution]
+    branches: [main]
+    types: [completed]
 
 permissions: {}
 
@@ -20,7 +29,12 @@ concurrency:
 
 jobs:
   plan:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && vars.RELEASE_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -29,6 +43,8 @@ jobs:
     outputs:
       action: ${{ steps.plan.outputs.action }}
       source: ${{ steps.plan.outputs.source }}
+      distribution_run: ${{ steps.plan.outputs.distribution_run }}
+      distribution_artifact: ${{ steps.plan.outputs.distribution_artifact }}
 
     steps:
       - name: Checkout reviewed history
@@ -50,12 +66,20 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE: ${{ github.sha }}
+          SOURCE: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.source || github.sha }}
+          MODE: ${{ github.event_name == 'workflow_run' && 'release' || inputs.mode }}
+          RELEASE_ENABLED: ${{ vars.RELEASE_ENABLED }}
         run: |
+          if [[ "$MODE" == release && "$RELEASE_ENABLED" != true ]]; then
+            echo "Automatic publication is not enabled. Complete the one-time setup first."
+            exit 1
+          fi
           mkdir "$RUNNER_TEMP/plan"
           node tools/scripts/release.mjs plan "$SOURCE" > "$RUNNER_TEMP/plan/release-plan.json"
           jq -er '"action=" + .action' "$RUNNER_TEMP/plan/release-plan.json" >> "$GITHUB_OUTPUT"
           jq -er '"source=" + (.source // "")' "$RUNNER_TEMP/plan/release-plan.json" >> "$GITHUB_OUTPUT"
+          jq -er '"distribution_run=" + (.distribution.runId // "" | tostring)' "$RUNNER_TEMP/plan/release-plan.json" >> "$GITHUB_OUTPUT"
+          jq -er '"distribution_artifact=" + (.distribution.artifactId // "" | tostring)' "$RUNNER_TEMP/plan/release-plan.json" >> "$GITHUB_OUTPUT"
 
       - name: Upload release plan
         if: steps.plan.outputs.action != 'no-release'
@@ -73,6 +97,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      actions: read
     outputs:
       manifest: ${{ steps.build.outputs.manifest }}
 
@@ -98,19 +123,25 @@ jobs:
           name: release-plan
           path: ${{ runner.temp }}/plan
 
-      - name: Verify and build release assets
+      - name: Download exact successful distribution artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.plan.outputs.distribution_artifact }}
+          run-id: ${{ needs.plan.outputs.distribution_run }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/distribution
+
+      - name: Verify and package exact release assets
         id: build
         run: |
           node --test tools/scripts/release.test.mjs
           node --test tools/scripts/verify-vendor.test.mjs
-          npm --prefix tools run palette:check
-          node --check catalog.js
-          mkdir "$RUNNER_TEMP/distribution"
-          npm --prefix tools run build -- "$RUNNER_TEMP/distribution/dist"
-          proof=$(bash tools/scripts/release-artifact.sh build "$RUNNER_TEMP/distribution")
-          tree=$(sed -n 's/^tree=//p' <<< "$proof")
-          manifest=$(sed -n 's/^manifest=//p' <<< "$proof")
-          bash tools/scripts/release-artifact.sh verify "$RUNNER_TEMP/distribution" "$tree" "$manifest"
+          tree=$(bash tools/scripts/distribution-tree.sh "$RUNNER_TEMP/distribution/dist")
+          manifest=$(sha256sum "$RUNNER_TEMP/distribution/SHA256SUMS")
+          bash tools/scripts/release-artifact.sh verify "$RUNNER_TEMP/distribution" "$tree" "${manifest%% *}"
           digest=$(node tools/scripts/release.mjs assemble "$RUNNER_TEMP/plan/release-plan.json" "$RUNNER_TEMP/distribution" "$RUNNER_TEMP/release-assets" "$PWD/README.md")
           [[ "$digest" =~ ^[a-f0-9]{64}$ ]]
           echo "manifest=$digest" >> "$GITHUB_OUTPUT"
@@ -125,7 +156,11 @@ jobs:
 
   publish:
     needs: [plan, build]
-    if: inputs.mode != 'verify' && needs.plan.outputs.action != 'no-release'
+    if: >-
+      needs.plan.outputs.action != 'no-release' &&
+      ((github.event_name == 'workflow_run' && vars.RELEASE_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && (inputs.mode == 'prepare' ||
+      (inputs.mode == 'release' && vars.RELEASE_ENABLED == 'true'))))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -165,6 +200,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EXPECTED_MANIFEST: ${{ needs.build.outputs.manifest }}
-          RELEASE_MODE: ${{ inputs.mode }}
+          RELEASE_MODE: ${{ github.event_name == 'workflow_run' && 'release' || inputs.mode }}
+          RELEASE_ENABLED: ${{ vars.RELEASE_ENABLED }}
         run: node tools/scripts/release.mjs publish "$RUNNER_TEMP/plan/release-plan.json" "$RUNNER_TEMP/release-assets" "$EXPECTED_MANIFEST" "$RELEASE_MODE"
 
