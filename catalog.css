@@ -232,8 +232,16 @@ body {
     margin: -.5rem 0 0;
 }
 
-.callout-examples {
+.callout-examples, .table-examples {
     margin-block-start: 2rem;
+}
+
+.table-examples h4 {
+    margin-block-end: .5rem;
+    font-size: 1rem;
+    line-height: inherit;
+    letter-spacing: normal;
+    text-align: start;
 }
 
 .callout-variants {

@@ -19,6 +19,13 @@ manifest() {
     printf '%s  custom-css.tar.gz\n' "${digest%% *}"
 }
 
+bundle() {
+    tar --format=ustar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+        -C "$distribution" -cf - \
+        LICENSE THIRD-PARTY-LICENSES.md catalog.css catalog.js custom.min.css index.html tooltip.min.css tooltip.min.js \
+        | gzip -n
+}
+
 inventory() {
     find "$directory" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort
 }
@@ -28,11 +35,8 @@ tree=$(bash "$script_dir/distribution-tree.sh" "$distribution")
 case "$mode" in
     build)
         [[ $# == 2 && "$(inventory)" == dist ]]
-        # Deterministic bundle containing exactly the legacy distribution files.
-        tar --format=ustar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
-            -C "$distribution" -cf - \
-            LICENSE THIRD-PARTY-LICENSES.md catalog.css catalog.js custom.min.css index.html tooltip.min.css tooltip.min.js \
-            | gzip -n > "$directory/custom-css.tar.gz"
+        # Deterministic bundle containing exactly the eight distribution files.
+        bundle > "$directory/custom-css.tar.gz"
         manifest > "$directory/SHA256SUMS"
         digest=$(sha256sum "$directory/SHA256SUMS")
         printf 'tree=%s\nmanifest=%s\n' "$tree" "${digest%% *}"
@@ -47,6 +51,7 @@ case "$mode" in
         digest=$(sha256sum "$directory/SHA256SUMS")
         [[ "${digest%% *}" == "$4" ]]
         manifest | cmp - "$directory/SHA256SUMS"
+        bundle | cmp - "$directory/custom-css.tar.gz"
         ;;
     *)
         exit 2

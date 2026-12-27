@@ -491,6 +491,118 @@ test("forced colors retain readable callouts and their boundary", async ({page, 
     }
 });
 
+test("native tables scroll only within their available container", async ({page}, testInfo) => {
+    const examples = page.locator("#tables");
+    const wide = examples.getByRole("region", {name: "Recent deployments"});
+    const table = wide.getByRole("table", {name: "Recent deployments"});
+    const compact = examples.locator(".table-scroll").last();
+    await expect(table).toHaveCSS("display", "table");
+    await expect(table.getByRole("columnheader", {name: "Environment"})).toBeVisible();
+    await expect(table.getByRole("rowheader", {name: "Production"})).toBeVisible();
+    await expect(table.getByRole("cell", {name: "Web application"})).toHaveCSS("white-space", "normal");
+    await expect(wide).toHaveAttribute("tabindex", "0");
+    await expect(wide).toHaveCSS("overflow-x", "auto");
+    const hasEdgeFade = await page.evaluate(() => CSS.supports("container-type", "scroll-state"));
+    const edges = locator => locator.evaluate(element => [
+        getComputedStyle(element, "::before").opacity,
+        getComputedStyle(element, "::after").opacity,
+    ]);
+    const expectEdges = async (locator, start, end) => {
+        if (hasEdgeFade) await expect.poll(() => edges(locator)).toEqual([start, end]);
+    };
+
+    const overflow = locator => locator.evaluate(element => element.scrollWidth - element.clientWidth);
+    const pageOverflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    for (const width of [1280, 390, 320]) {
+        await page.setViewportSize({width, height: 900});
+        await expect.poll(pageOverflow).toBeLessThanOrEqual(1);
+        await expect.poll(() => overflow(compact)).toBeLessThanOrEqual(1);
+        if (width === 1280) await expect.poll(() => overflow(wide)).toBeLessThanOrEqual(1);
+        else await expect.poll(() => overflow(wide)).toBeGreaterThan(0);
+        await wide.evaluate(element => { element.scrollLeft = 0; });
+        await expectEdges(wide, "0", width === 1280 ? "0" : "1");
+        await expectEdges(compact, "0", "0");
+        await testInfo.attach(`tables-${width}`, {
+            body: await examples.screenshot({animations: "disabled"}),
+            contentType: "image/png",
+        });
+    }
+
+    // The named wrapper can be reached by Tab and scrolled with native keyboard input.
+    await page.locator("#callouts .callout-variants button").last().focus();
+    await page.keyboard.press("Tab");
+    await expect(wide).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => wide.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    const heading = examples.getByRole("heading", {name: "Recent deployments"});
+    const initialHeadingX = await heading.evaluate(element => element.getBoundingClientRect().left);
+    await wide.evaluate(element => { element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2; });
+    await expectEdges(wide, "1", "1");
+    await testInfo.attach("tables-320-middle", {
+        body: await examples.screenshot({animations: "disabled"}),
+        contentType: "image/png",
+    });
+    await wide.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+    await expectEdges(wide, "1", "0");
+    expect(await heading.evaluate(element => element.getBoundingClientRect().left)).toBeCloseTo(initialHeadingX, 1);
+    const finalColumn = table.getByRole("columnheader", {name: "Status"});
+    await expect.poll(() => finalColumn.evaluate(element => {
+        const cell = element.getBoundingClientRect();
+        const wrapper = element.closest(".table-scroll").getBoundingClientRect();
+        return cell.left >= wrapper.left - 1 && cell.right <= wrapper.right + 1;
+    })).toBe(true);
+    await expect.poll(pageOverflow).toBeLessThanOrEqual(1);
+    await testInfo.attach("tables-320-scrolled", {
+        body: await examples.screenshot({animations: "disabled"}),
+        contentType: "image/png",
+    });
+
+    // Resolve the new layout direction before setting the logical start.
+    await wide.evaluate(element => { element.dir = "rtl"; });
+    await expect(wide).toHaveCSS("direction", "rtl");
+    await wide.evaluate(element => element.scrollTo({left: 0, behavior: "instant"}));
+    await expect.poll(() => wide.evaluate(element => element.scrollLeft)).toBe(0);
+    await expectEdges(wide, "0", "1");
+    await page.keyboard.press("ArrowLeft");
+    await expect.poll(() => wide.evaluate(element => Math.abs(element.scrollLeft))).toBeGreaterThan(0);
+    await wide.evaluate(element => { element.scrollLeft = -element.scrollWidth; });
+    await expectEdges(wide, "1", "0");
+    await expect.poll(() => finalColumn.evaluate(element => {
+        const cell = element.getBoundingClientRect();
+        const wrapper = element.closest(".table-scroll").getBoundingClientRect();
+        return cell.left >= wrapper.left - 1 && cell.right <= wrapper.right + 1;
+    })).toBe(true);
+    await expect.poll(pageOverflow).toBeLessThanOrEqual(1);
+
+    // A site may opt in to a data-specific minimum without changing all tables.
+    await compact.evaluate(element => element.style.setProperty("--table-scroll-min-width", "40rem"));
+    await expect.poll(() => overflow(compact)).toBeGreaterThan(0);
+    await expectEdges(compact, "0", "1");
+    await compact.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+    await expectEdges(compact, "1", "0");
+    await expect.poll(pageOverflow).toBeLessThanOrEqual(1);
+    await compact.evaluate(element => element.style.removeProperty("--table-scroll-min-width"));
+    await expect.poll(() => overflow(compact)).toBeLessThanOrEqual(1);
+});
+
+test("table scrolling retains visible keyboard focus in forced colors", async ({page, browserName}) => {
+    test.skip(browserName !== "chromium", "Forced-colors emulation is qualified in Chromium.");
+    await page.setViewportSize({width: 320, height: 900});
+    await page.emulateMedia({forcedColors: "active"});
+    expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
+    const wrapper = page.getByRole("region", {name: "Recent deployments"});
+    await page.locator("#callouts .callout-variants button").last().focus();
+    await page.keyboard.press("Tab");
+    await expect(wrapper).toBeFocused();
+    await expect(wrapper).toHaveCSS("outline-style", "solid");
+    expect(await wrapper.evaluate(element => parseFloat(getComputedStyle(element).outlineWidth))).toBeGreaterThanOrEqual(2);
+    await expect(wrapper).toHaveCSS("forced-color-adjust", "auto");
+    await expect(wrapper).toHaveCSS("background-image", "none");
+    expect(await wrapper.evaluate(element => getComputedStyle(element, "::before").content)).toBe("none");
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => wrapper.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+});
+
 
 test("containers opt in to a fluid content width and consistent gutters", async ({page}) => {
     for (const width of [320, 390, 1600]) {

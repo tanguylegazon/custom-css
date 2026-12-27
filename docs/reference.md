@@ -16,24 +16,22 @@ For installation and the live catalogue, see the [README](../README.md).
 - `src/60-utilities.css`: Generic utility classes.
 - `tools/`: Palette generator, report and development dependencies.
 
-The source files are concatenated and minified by GitHub Actions. The generated distribution files are published on the
-`dist` branch, alongside the catalogue's HTML, CSS, JavaScript and license notices.
+The source files are concatenated and minified by GitHub Actions. The generated distribution includes the
+catalogue's HTML, CSS, JavaScript and license notices.
 Node packages are development-only and generate or verify the palette, minify the stylesheet and build the catalogue.
 The published stylesheet has no runtime dependency, and `node_modules` remains ignored.
 
 The locked tools build into a new output directory using `npm --prefix tools run build -- <directory>`.
-Pull requests validate the distribution with read-only permissions. On main, the workflow transfers an exact,
-verified build artifact to a separate publication job. Existing `dist` URLs are preserved; identical builds
-do not create a commit. Successful legacy builds purge the CDN, including no-op builds to recover a prior
-interrupted purge. New distribution commits retain the previous distribution history.
+Pull requests and main builds validate the distribution and reproducible archive with read-only permissions.
+Only an eligible stable tag can prepare a release draft. The legacy `dist` branch is no longer updated.
 
 ### Versioned distribution
 
-A stable SemVer tag (`v1.2.3`, for example) at the reviewed main commit prepares a GitHub Release draft.
+A stable SemVer tag (`v1.2.3`, for example) at the exact signed main commit with a successful Quality run prepares a GitHub Release draft.
 The draft contains the minified stylesheet, its notices, a complete catalogue archive and SHA-256 checksums.
 Before publishing the draft, enable immutable releases in the repository settings and verify the tag and assets.
 Once published, use the exact release version when downloading or updating a locally hosted copy.
-The existing unversioned `dist` branch remains available for compatibility.
+Use the latest release to discover an update, then pin the reviewed release version in your project.
 
 ## Cascade layers
 
@@ -216,6 +214,34 @@ No icon assets are included in the stylesheet. Use an
 appropriate HTML element for the surrounding content, such as a `div` or an `aside` for
 complementary information. Convey the meaning in the text, not color alone. Callouts do not imply
 a live region or alert role; add those semantics separately only if the message warrants them.
+
+## Responsive tables
+
+Wrap a native table with `.table-scroll` to contain horizontal overflow when its contents need more space.
+The table keeps its existing layout and natural cell wrapping; scrolling depends on the available width,
+not on a viewport breakpoint.
+
+```html
+<h3 id="deployments-heading">Recent deployments</h3>
+<div class="table-scroll" role="region" tabindex="0" aria-labelledby="deployments-heading">
+    <table aria-labelledby="deployments-heading">
+        <thead><tr><th scope="col">Environment</th><th scope="col">Revision</th></tr></thead>
+        <tbody><tr><th scope="row">Production</th><td>7fa83c2</td></tr></tbody>
+    </table>
+</div>
+```
+
+A named, focusable wrapper gives keyboard users access to a potentially scrollable table even without
+interactive cells. Keep the table's native semantics. Compact tables that do not need keyboard scrolling
+can use the wrapper without additional focus or ARIA attributes.
+
+If the data needs wider columns, set `--table-scroll-min-width` on its wrapper in the site's stylesheet.
+The default does not impose a minimum width, prevent wrapping or hide native scrollbars.
+Where scroll-state queries are supported, a subtle foreground fade appears only at edges with offscreen content.
+Other browsers and forced colors retain plain native scrolling.
+Set `--table-scroll-background` to the surrounding opaque surface if it differs from `--color-bg`.
+See
+[WCAG 2.2 reflow guidance](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) for data tables.
 
 ## Footer
 
