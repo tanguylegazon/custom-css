@@ -122,7 +122,10 @@
     }
 
     .theme-switch-native {
+        position: relative;
         display: none;
+        align-items: center;
+        color: var(--color-text-muted);
     }
 
     @media (hover: none) and (pointer: coarse) {
@@ -132,55 +135,194 @@
             }
 
             .theme-control > .theme-switch-native {
-                position: relative;
                 display: grid;
-                align-items: center;
-                color: var(--color-text-muted);
-            }
-
-            .theme-switch-native > select {
-                min-block-size: var(--control-height);
-                min-inline-size: 7em;
-                padding-inline-start: 2.3em;
-                padding-inline-end: 1.9em;
-                border-color: transparent;
-                border-radius: var(--radius-control);
-                background-color: transparent;
-                color: inherit;
-                font-weight: 600;
-            }
-
-            .theme-switch-native::before {
-                content: "";
-                position: absolute;
-                inset-inline-start: .75em;
-                inline-size: 1.1em;
-                block-size: 1.1em;
-                background-color: currentColor;
-                mask: var(--theme-switch-icon) center / contain no-repeat;
-                pointer-events: none;
-            }
-
-            /* Heroicons Micro v2.2.0, MIT. */
-            .theme-switch-native:has(> select > option[value="light"]:checked) {
-                --theme-switch-icon: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2016%2016%22%3E%3Cpath%20d=%22M8%201a.75.75%200%200%201%20.75.75v1.5a.75.75%200%200%201-1.5%200v-1.5A.75.75%200%200%201%208%201ZM10.5%208a2.5%202.5%200%201%201-5%200%202.5%202.5%200%200%201%205%200ZM12.95%204.11a.75.75%200%201%200-1.06-1.06l-1.062%201.06a.75.75%200%200%200%201.061%201.062l1.06-1.061ZM15%208a.75.75%200%200%201-.75.75h-1.5a.75.75%200%200%201%200-1.5h1.5A.75.75%200%200%201%2015%208ZM11.89%2012.95a.75.75%200%200%200%201.06-1.06l-1.06-1.062a.75.75%200%200%200-1.062%201.061l1.061%201.06ZM8%2012a.75.75%200%200%201%20.75.75v1.5a.75.75%200%200%201-1.5%200v-1.5A.75.75%200%200%201%208%2012ZM5.172%2011.89a.75.75%200%200%200-1.061-1.062L3.05%2011.89a.75.75%200%201%200%201.06%201.06l1.06-1.06ZM4%208a.75.75%200%200%201-.75.75h-1.5a.75.75%200%200%201%200-1.5h1.5A.75.75%200%200%201%204%208ZM4.11%205.172A.75.75%200%200%200%205.173%204.11L4.11%203.05a.75.75%200%201%200-1.06%201.06l1.06%201.06Z%22/%3E%3C/svg%3E");
-            }
-
-            .theme-switch-native:has(> select > option[value="auto"]:checked) {
-                --theme-switch-icon: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2016%2016%22%3E%3Cpath%20fill-rule=%22evenodd%22%20d=%22M2%204.25A2.25%202.25%200%200%201%204.25%202h7.5A2.25%202.25%200%200%201%2014%204.25v5.5A2.25%202.25%200%200%201%2011.75%2012h-1.312c.1.128.21.248.328.36a.75.75%200%200%201%20.234.545v.345a.75.75%200%200%201-.75.75h-4.5a.75.75%200%200%201-.75-.75v-.345a.75.75%200%200%201%20.234-.545c.118-.111.228-.232.328-.36H4.25A2.25%202.25%200%200%201%202%209.75v-5.5Zm2.25-.75a.75.75%200%200%200-.75.75v4.5c0%20.414.336.75.75.75h7.5a.75.75%200%200%200%20.75-.75v-4.5a.75.75%200%200%200-.75-.75h-7.5Z%22%20clip-rule=%22evenodd%22/%3E%3C/svg%3E");
-            }
-
-            .theme-switch-native:has(> select > option[value="dark"]:checked) {
-                --theme-switch-icon: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2016%2016%22%3E%3Cpath%20d=%22M14.438%2010.148c.19-.425-.321-.787-.748-.601A5.5%205.5%200%200%201%206.453%202.31c.186-.427-.176-.938-.6-.748a6.501%206.501%200%201%200%208.585%208.586Z%22/%3E%3C/svg%3E");
-            }
-
-            @media (forced-colors: active) {
-                .theme-switch-native::before {
-                    forced-color-adjust: none;
-                    background-color: ButtonText;
-                }
             }
         }
+    }
+
+    .theme-switch-native > select {
+        min-block-size: var(--control-height);
+        min-inline-size: 7em;
+        padding-inline: 2.3em 1.9em;
+        font-weight: 600;
+    }
+
+    .theme-switch-native::before {
+        content: "";
+        position: absolute;
+        inset-inline-start: var(--theme-mark-inset, .75em);
+        inline-size: var(--theme-mark-size, 1.1em);
+        block-size: var(--theme-mark-size, 1.1em);
+        background-color: currentColor;
+        mask: var(--theme-switch-icon) center / contain no-repeat;
+        pointer-events: none;
+    }
+
+    /* Sun and moon from Heroicons Micro v2.2.0, MIT. The laptop is original. */
+    .theme-switch-native:has(> select > option[value="light"]:checked) {
+        --theme-switch-icon: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2016%2016%22%3E%3Cpath%20d=%22M8%201a.75.75%200%200%201%20.75.75v1.5a.75.75%200%200%201-1.5%200v-1.5A.75.75%200%200%201%208%201ZM10.5%208a2.5%202.5%200%201%201-5%200%202.5%202.5%200%200%201%205%200ZM12.95%204.11a.75.75%200%201%200-1.06-1.06l-1.062%201.06a.75.75%200%200%200%201.061%201.062l1.06-1.061ZM15%208a.75.75%200%200%201-.75.75h-1.5a.75.75%200%200%201%200-1.5h1.5A.75.75%200%200%201%2015%208ZM11.89%2012.95a.75.75%200%200%200%201.06-1.06l-1.06-1.062a.75.75%200%200%200-1.062%201.061l1.061%201.06ZM8%2012a.75.75%200%200%201%20.75.75v1.5a.75.75%200%200%201-1.5%200v-1.5A.75.75%200%200%201%208%2012ZM5.172%2011.89a.75.75%200%200%200-1.061-1.062L3.05%2011.89a.75.75%200%201%200%201.06%201.06l1.06-1.06ZM4%208a.75.75%200%200%201-.75.75h-1.5a.75.75%200%200%201%200-1.5h1.5A.75.75%200%200%201%204%208ZM4.11%205.172A.75.75%200%200%200%205.173%204.11L4.11%203.05a.75.75%200%201%200-1.06%201.06l1.06%201.06Z%22/%3E%3C/svg%3E");
+    }
+
+    .theme-switch-native:has(> select > option[value="auto"]:checked) {
+        --theme-switch-icon: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2016%2016%22%20fill%3D%22currentColor%22%20aria-hidden%3D%22true%22%3E%3Cpath%20fill-rule%3D%22evenodd%22%20clip-rule%3D%22evenodd%22%20d%3D%22M4.5%202.75h7a2.25%202.25%200%200%201%202.25%202.25v6.75h.5a.75.75%200%200%201%20.648%201.128l-.177.303a1.25%201.25%200%200%201-1.079.619H2.358a1.25%201.25%200%200%201-1.079-.619l-.177-.303a.75.75%200%200%201%20.648-1.128h.5V5a2.25%202.25%200%200%201%202.25-2.25ZM3.75%205a.75.75%200%200%201%20.75-.75h7a.75.75%200%200%201%20.75.75v5.25h-8.5V5Z%22%2F%3E%3C%2Fsvg%3E");
+    }
+
+    .theme-switch-native:has(> select > option[value="dark"]:checked) {
+        --theme-switch-icon: url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2016%2016%22%3E%3Cpath%20d=%22M14.438%2010.148c.19-.425-.321-.787-.748-.601A5.5%205.5%200%200%201%206.453%202.31c.186-.427-.176-.938-.6-.748a6.501%206.501%200%201%200%208.585%208.586Z%22/%3E%3C/svg%3E");
+    }
+
+    @media (forced-colors: active) {
+        .theme-switch-native::before {
+            forced-color-adjust: none;
+            background-color: ButtonText;
+        }
+    }
+
+    .navbar-menu-button {
+        position: relative;
+        flex: none;
+        min-inline-size: 2.75rem;
+        min-block-size: 2.75rem;
+        padding: 0;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .navbar-menu-button:not(:disabled) {
+        color: var(--color-text);
+        background: none;
+        box-shadow: none;
+    }
+
+    .navbar-menu-glyph {
+        --menu-glyph-size: 1rem;
+        --menu-glyph-stroke: 1.5px;
+        position: absolute;
+        inset-inline-end: 0;
+        inset-block-start: 50%;
+        translate: 0 -50%;
+        display: grid;
+        grid-template: 100% / 100%;
+        place-items: center;
+        inline-size: var(--menu-glyph-size);
+        block-size: var(--menu-glyph-size);
+        pointer-events: none;
+    }
+
+    .navbar-menu-glyph > span {
+        grid-area: 1 / 1;
+        inline-size: var(--menu-glyph-size);
+        block-size: var(--menu-glyph-stroke);
+        border-radius: var(--radius-full);
+        background: currentColor;
+    }
+
+    .navbar-menu-glyph > :first-child { transform: translateY(-3px); }
+    .navbar-menu-glyph > :last-child { transform: translateY(3px); }
+
+    .navbar-menu-button[data-menu-close] .navbar-menu-glyph > span {
+        /* Keep the horizontal ink span when the rounded bar rotates. */
+        inline-size: calc((var(--menu-glyph-size) - var(--menu-glyph-stroke)) * sqrt(2) + var(--menu-glyph-stroke));
+    }
+
+    .navbar-menu-button[data-menu-close] .navbar-menu-glyph > :first-child { transform: rotate(45deg); }
+    .navbar-menu-button[data-menu-close] .navbar-menu-glyph > :last-child { transform: rotate(-45deg); }
+
+    html:has(.navbar-menu[open]) {
+        overflow: hidden;
+        scrollbar-gutter: stable;
+    }
+
+    dialog.navbar-menu.floating {
+        position: fixed;
+        inset: 0;
+        box-sizing: border-box;
+        inline-size: 100%;
+        block-size: 100%;
+        block-size: 100dvh;
+        max-inline-size: none;
+        max-block-size: none;
+        margin: 0;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right)
+                 env(safe-area-inset-bottom) env(safe-area-inset-left);
+        overflow: auto;
+        overscroll-behavior: contain;
+        border: 0;
+        border-radius: 0;
+        background-color: var(--floating-surface);
+        backdrop-filter: var(--floating-filter);
+    }
+
+    dialog.navbar-menu:not([open]) { display: none; }
+
+    dialog.navbar-menu[open] {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .navbar-menu::backdrop { background: transparent; }
+    .navbar-menu.floating::before { content: none; }
+
+    .navbar-menu[data-animated] {
+        opacity: 0;
+        transition: opacity var(--duration-normal) var(--ease-enter);
+    }
+
+    .navbar-menu[data-animated][data-visible] { opacity: 1; }
+
+    .navbar-menu[data-animated]:not([data-visible]) {
+        transition-duration: var(--duration-fast);
+        transition-timing-function: var(--ease-exit);
+    }
+
+    .navbar-menu[data-animated] .navbar-menu-motion {
+        translate: 0 -.375rem;
+        transition: translate var(--duration-normal) var(--ease-emphasized);
+    }
+
+    .navbar-menu[data-visible] .navbar-menu-motion { translate: 0 0; }
+
+    .navbar-menu-bar {
+        display: flex;
+        flex: none;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        min-block-size: 3.75rem;
+        padding: .625rem calc(var(--container-gutter) + 1px);
+        border-block-start: 1px solid transparent;
+        border-block-end: 1px solid var(--color-border);
+    }
+
+    .navbar-menu .theme-switch-native {
+        --theme-mark-size: 1rem;
+        --theme-mark-inset: .625rem;
+        --theme-label-gap: .375rem;
+        --theme-chevron-gap: calc(var(--theme-label-gap) + .125rem);
+        display: grid;
+        inline-size: max-content;
+        max-inline-size: 100%;
+    }
+
+    .navbar-menu .theme-switch-native > select {
+        field-sizing: content;
+        min-inline-size: 2.75rem;
+        min-block-size: 2.75rem;
+        padding-inline: calc(var(--theme-mark-inset) + var(--theme-mark-size) + var(--theme-label-gap) - 2.75px)
+                        calc(var(--theme-mark-inset) + var(--theme-mark-size) + var(--theme-chevron-gap) - 3.25px);
+        background-size: var(--theme-mark-size);
+        background-position: right var(--theme-mark-inset) center;
+    }
+
+    .navbar-menu .theme-switch-native > select:dir(rtl) {
+        background-position: left var(--theme-mark-inset) center;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .navbar-menu[data-animated], .navbar-menu[data-animated] .navbar-menu-motion {
+            transition: none;
+        }
+
+        .navbar-menu[data-animated] .navbar-menu-motion { translate: none; }
     }
 
     .navbar[data-wrapped] > nav {
@@ -247,7 +389,6 @@
         display: none;
     }
 
-    .theme-switch-summary:hover,
     .theme-switch[open] .theme-switch-summary {
         background-color: var(--color-surface-muted);
         color: var(--color-text);

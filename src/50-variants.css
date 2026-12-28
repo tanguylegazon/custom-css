@@ -35,16 +35,25 @@
         outline: none;
     }
 
-    select.ghost:not(:disabled, :user-invalid, [aria-invalid="true"]) {
+    :is(select.ghost, .theme-switch-native > select):not(:disabled, :user-invalid, [aria-invalid="true"]) {
         border-color: transparent;
         background-color: transparent;
         color: var(--color-text-muted);
     }
 
     @media (hover: hover) {
-        select.ghost:not(:disabled, :user-invalid, [aria-invalid="true"]):hover {
+        :is(select.ghost, .theme-switch-native > select):not(:disabled, :user-invalid, [aria-invalid="true"]):hover {
             background-color: var(--color-surface-muted);
             color: var(--color-text);
+        }
+
+        :is(.language-control, .theme-switch-native):has(> select:not(:disabled, :user-invalid, [aria-invalid="true"]):hover),
+        .theme-switch-summary:hover {
+            color: var(--color-text);
+        }
+
+        .theme-switch-summary:hover {
+            background-color: var(--color-surface-muted);
         }
 
         :where(label:has(> input[type="checkbox"].toggle:not(:disabled)):hover) {

@@ -349,6 +349,30 @@ omit `data-scrolled` and use a zero scroll offset while the header is oversized.
 The catalogue updates these states using its resize observer and viewport dimensions.
 Scroll events update the active section without remeasuring the controls.
 
+## Full-screen navigation
+
+Use `dialog.navbar-menu.floating` for an edge-to-edge menu. It shares the
+floating surface and backdrop filter, respects safe areas and scrolls when
+its content exceeds the viewport. Use `navbar-menu-bar` for its top row.
+Place the two empty spans of `navbar-menu-glyph` inside a labelled
+`navbar-menu-button` and hide the drawing from assistive technology.
+The `data-menu-close` attribute gives the drawing its cross shape.
+
+Use button commands with `commandfor` on supported browsers or call
+`showModal()` and `close()` in the host script. The host chooses its
+breakpoint, supplies content and handles history and navigation.
+
+For animated operation, opt in with `data-animated`. Set `data-visible`
+after opening and remove it to start closing. Call `close()` after the
+transition, or immediately when reduced motion disables that transition.
+Mark content with `navbar-menu-motion` for the small vertical movement.
+Keep the dialogue open while fading so modal focus stays contained.
+Restore focus to the opener after dismissal or focus the destination
+after following a same-page link.
+
+A native theme picker inside the dialog displays regardless of input device
+and sizes to the selected option where `field-sizing` is supported.
+
 ## Theme switch
 
 Apply sizes and shapes to the outer `details`: `small` / `sm`, `large` / `lg`,
@@ -388,7 +412,7 @@ To enable the native picker for a primary coarse pointer without hover, put both
 </div>
 ```
 
-The visible control depends on the primary input capabilities. The native picker uses plain option text and the closed control displays a Heroicons Micro icon based on the selected option. Bind the select's `change` event to the same theme update as the disclosure buttons. Set its `value` whenever the theme changes or is restored, and localize its option text and accessible name together with the desktop labels. The browser manages the native picker's focus and dismissal.
+The visible control depends on the primary input capabilities. The native picker uses plain option text and the closed control displays an icon based on the selected option. The sun and moon use Heroicons Micro, and automatic mode uses an original laptop. It shares the language picker's ghost colors, hover and focus behavior. Bind the select's `change` event to the same theme update as the disclosure buttons. Set its `value` whenever the theme changes or is restored, and localize its option text and accessible name together with the desktop labels. The browser manages the native picker's focus and dismissal.
 
 Restore a saved theme in a blocking script before the stylesheets to avoid a theme flash:
 

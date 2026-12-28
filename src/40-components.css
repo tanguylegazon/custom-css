@@ -799,6 +799,7 @@
 
     .floating {
         --floating-surface: var(--color-surface);
+        --floating-filter: none;
         position: sticky;
         isolation: isolate;
         inset-block-start: .75rem;
@@ -817,6 +818,7 @@
         border: 1px solid var(--color-border);
         border-radius: inherit;
         background-color: var(--floating-surface);
+        backdrop-filter: var(--floating-filter);
         box-shadow: 0 10px 30px #0000000a,
                     inset 0 1px 0 #ffffff12;
     }
@@ -870,20 +872,14 @@
     @supports (backdrop-filter: blur(12px)) {
         .floating {
             --floating-surface: color-mix(in oklab, var(--color-surface) 76%, transparent);
-        }
-
-        .floating::before {
-            backdrop-filter: blur(12px) saturate(140%);
+            --floating-filter: blur(12px) saturate(140%);
         }
     }
 
     @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
         .floating {
             --floating-surface: var(--color-surface);
-        }
-
-        .floating::before {
-            backdrop-filter: none;
+            --floating-filter: none;
         }
     }
 

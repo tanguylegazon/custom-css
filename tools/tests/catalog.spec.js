@@ -1211,3 +1211,23 @@ test("heading hierarchy and constrained steppers preserve enlarged text", async 
     expect(await cover.evaluate(input => input.files?.[0]?.name)).toBe("sample.png");
     expect(await page.locator("html").evaluate(root => root.scrollWidth <= root.clientWidth)).toBe(true);
 });
+
+test("the navbar dialog shares the floating glass and native dismissal", async ({page}) => {
+    await page.goto("/catalog.html");
+    const trigger = page.getByRole("button", {name: "Preview full-screen navigation"});
+    await trigger.click();
+
+    const dialog = page.getByRole("dialog", {name: "Catalogue navigation"});
+    await expect(dialog).toBeVisible();
+    const glass = await dialog.evaluate(element => {
+        const header = document.querySelector(".catalog-header");
+        const painted = getComputedStyle(element);
+        const guide = getComputedStyle(header, "::before");
+        return [painted.backgroundColor, painted.backdropFilter, guide.backgroundColor, guide.backdropFilter];
+    });
+    expect(glass.slice(0, 2)).toEqual(glass.slice(2));
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+});
