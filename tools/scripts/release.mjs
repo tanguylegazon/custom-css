@@ -131,7 +131,33 @@ export function packNpm({ version, distribution, readme, destination }) {
  * signatures, Quality, and exact artifact bytes before each mutation.
  * Tests exercise this ordering with an in-memory adapter; no credentials.
  */
-export async function publishSequence(adapter, candidate = null, {prepareOnly = false} = {}) {
+export async function waitForReadback(read, ready, message, {attempts = 61, wait = delay, delayMs = 10000} = {}) {
+    for(let i=0;i<attempts;i++) {
+        const value = await read();
+        if (ready(value)) return value;
+        if (i+1<attempts) await wait(delayMs);
+    }
+    throw Error(message);
+}
+
+export async function publishSequence(adapter, candidate = null, {prepareOnly = false, polling} = {}) {
+    const transitionPolling = polling ?? {attempts:25, delayMs:5000};
+    const advance = async (before, pending, after) => releaseStep(await waitForReadback(
+        adapter.readState,
+        observed => {
+            const current=releaseStep(observed);
+            if (current.action === "plan") {
+                assert.equal(after, "plan", "Unexpected registry transition");
+                assert.equal(current.previous, pending.version, "Unexpected reconciled release version");
+                assert.equal(observed.published.source,pending.source,"Reconciled release source changed");
+                return true;
+            }
+            assert.deepEqual({version:current.version,source:current.source},pending,"Release identity changed during readback");
+            assert.ok([before,after].includes(current.action),"Unexpected registry transition");
+            return current.action === after;
+        },
+        `Registry did not reach ${after}; resume after exact readback, without republishing`, transitionPolling
+    ));
     let state = await adapter.readState();
     let step = releaseStep(state);
     const expected = step.version ?? candidate?.version;
@@ -153,17 +179,19 @@ export async function publishSequence(adapter, candidate = null, {prepareOnly = 
         const pending = {version: step.version, source: step.source};
         await adapter.verifyDraft(pending);
         if (prepareOnly) return "draft-ready";
-        if (!await adapter.verifyNpmIfPresent(pending)) {
+        if (await adapter.npmStatus(pending) === "absent" &&
+            state.npmNext === null && !await adapter.hasPublishIntent(pending)) {
             adapter.verifyPublishSource(pending);
             await adapter.publishNpmNext(pending);
         }
         await adapter.verifyNpm(pending);
-        // Verify state again before making the GitHub release visible.
-        state = await adapter.readState();
-        assert.deepEqual(releaseStep(state), step);
-        assert.equal(state.npmNext, pending.version);
+        // Registry metadata and the next tag may become visible at different times.
+        await waitForReadback(adapter.readState, current => {
+            assert.deepEqual(releaseStep(current), step);
+            return current.npmNext === pending.version;
+        }, "Exact npm next tag is not yet visible; resume after readback", transitionPolling);
         await adapter.publishGitHub(pending);
-        step = releaseStep(await adapter.readState());
+        step = await advance("resume-draft", pending, "resume-promotion");
     }
     if (step.action === "resume-promotion") {
         if (prepareOnly) return "promotion-pending";
@@ -171,7 +199,7 @@ export async function publishSequence(adapter, candidate = null, {prepareOnly = 
         await adapter.verifyPublished(pending);
         await adapter.verifyNpm(pending);
         await adapter.promoteNpmLatest(pending);
-        step = releaseStep(await adapter.readState());
+        step = await advance("resume-promotion", pending, "resume-cleanup");
     }
     if (step.action === "resume-cleanup") {
         if (prepareOnly) return "cleanup-pending";
@@ -179,7 +207,7 @@ export async function publishSequence(adapter, candidate = null, {prepareOnly = 
         await adapter.verifyPublished(pending);
         await adapter.verifyNpm(pending);
         await adapter.removeNpmNext(pending);
-        step = releaseStep(await adapter.readState());
+        step = await advance("resume-cleanup", pending, "plan");
     }
     assert.equal(step.action, "plan", "Release did not reconcile");
     assert.equal(step.previous, expected, "Unexpected reconciled release version");
@@ -191,8 +219,31 @@ export async function publishSequence(adapter, candidate = null, {prepareOnly = 
 const repository = "tanguylegazon/custom-css";
 const npmOrigin = "https://registry.npmjs.org";
 const registryUrl = `${npmOrigin}/${encodeURIComponent(packageName)}`;
-const assetNames = v => ["LICENSE", "THIRD-PARTY-LICENSES.md", "SHA256SUMS", "custom.min.css",
-    "custom-css.tar.gz", `tanguylegazon-custom-css-${v}.tgz`].sort();
+const publicAssets = ["LICENSE", "THIRD-PARTY-LICENSES.md", "custom.min.css", "custom-css.tar.gz"].sort();
+const npmFilename = v => `tanguylegazon-custom-css-${requireVersion(v)}.tgz`;
+const assetNames = v => [...publicAssets, "SHA256SUMS", npmFilename(v)].sort();
+export const releaseAssetNames = v => ["1.0.0", "1.0.1"].includes(requireVersion(v)) ? assetNames(v) : [...publicAssets];
+const intentPrefix = "<!-- custom-css-release-publish-intent:";
+export function publishIntent(body, candidate, integrity) {
+    assert.equal(typeof body, "string", "Invalid draft notes");
+    requireVersion(candidate.version);
+    assert.match(candidate.source, sourcePattern);
+    assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
+    const marker = `\n\n${intentPrefix} ${candidate.version} ${candidate.source} ${integrity} -->`;
+    const marked = body.includes(intentPrefix);
+    if (marked) assert.ok(body.endsWith(marker) && !body.slice(0,-marker.length).includes(intentPrefix),
+        "Ambiguous or mismatched npm publish intent");
+    const notes = marked ? body.slice(0,-marker.length) : body;
+    return {marked, notes, bodyWithIntent: notes + marker};
+}
+export function assertPublishedRelease(row,candidate) {
+    assert.equal(row.draft,false);
+    assert.equal(row.prerelease,false);
+    assert.equal(row.immutable,true,"GitHub release immutability is not enabled");
+    assert.equal(row.tag_name,tag(candidate.version));
+    assert.equal(row.target_commitish,candidate.source);
+    assert.ok(!(row.body??"").includes(intentPrefix),"Published release still contains npm publish intent");
+}
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
 const command = (file, args, options = {}) => execFileSync(file, args, {encoding: "utf8", ...options});
 const ghJson = endpoint => JSON.parse(command("gh", ["api", endpoint]));
@@ -284,7 +335,7 @@ function findRelease(version) {
 }
 
 async function npmPackument() {
-    const response = await fetch(registryUrl, {headers: {"cache-control": "no-cache"}, redirect: "error"});
+    const response = await fetch(registryUrl, {headers: {"cache-control": "no-cache"}, redirect: "error", signal: AbortSignal.timeout(20000)});
     if (response.status === 404) return null;
     assert.equal(response.status, 200, "Could not read the public npm registry");
     const result = await response.json();
@@ -440,7 +491,11 @@ export function verifyAssetDirectory(directory, version, expectedManifest) {
     const manifest = readFileSync(join(directory,"SHA256SUMS"));
     assert.equal(sha256(manifest), expectedManifest, "Artifact manifest digest mismatch");
     assert.equal(manifest.toString("utf8"), manifestText(directory,version), "Artifact manifest contents mismatch");
-    const packageFile = join(directory,`tanguylegazon-custom-css-${version}.tgz`);
+    verifyPackageContents(directory, version);
+}
+
+export function verifyPackageContents(directory, version) {
+    const packageFile = join(directory,npmFilename(version));
     for(const name of ["custom.min.css","LICENSE","THIRD-PARTY-LICENSES.md"]) {
         const bytes=readFileSync(join(directory,name));
         assert.deepEqual(execFileSync("tar",["-xOzf",packageFile,`package/${name}`]),bytes,"GitHub and npm asset bytes differ");
@@ -467,11 +522,10 @@ export function assembleRelease({plan, existingBuild, destination, readme}) {
 
 async function verifyBaseline(published) {
     const row=findRelease(published.version);
-    assert.equal(row.draft,false);
-    assert.equal(row.immutable,true);
+    assertPublishedRelease(row,published);
     assert.equal(resolveTag(published.version),published.source);
     assert.equal(ghJson(`repos/${repository}/releases/latest`).id,row.id,"GitHub latest does not match the stable baseline");
-    assert.deepEqual(row.assets.map(a=>a.name).sort(),assetNames(published.version));
+    assert.deepEqual(row.assets.map(a=>a.name).sort(),releaseAssetNames(published.version));
     const directory=mkdtempSync(join(tmpdir(),"css-release-baseline-"));
     try {
         gh("release","download",tag(published.version),"--dir",directory);
@@ -479,11 +533,20 @@ async function verifyBaseline(published) {
             assert.equal(asset.state,"uploaded");
             assert.equal(asset.digest,`sha256:${sha256(readFileSync(join(directory,asset.name)))}`);
         }
-        const manifest=row.assets.find(a=>a.name==="SHA256SUMS").digest.slice(7);
-        verifyAssetDirectory(directory,published.version,manifest);
-        const metadata=(await npmPackument())?.versions?.[published.version];
-        assert.ok(metadata,"Published npm baseline is missing");
-        assertNpmTarball(readFileSync(join(directory,`tanguylegazon-custom-css-${published.version}.tgz`)),metadata,published.version);
+        const observed=await waitForReadback(()=>readNpmPackage(published.version),result=>result.status==="available",
+            "Published npm baseline is missing",{attempts:25,delayMs:5000});
+        const filename=join(directory,npmFilename(published.version));
+        const manifest=row.assets.find(a=>a.name==="SHA256SUMS");
+        if(manifest) {
+            assert.deepEqual(readFileSync(filename),observed.bytes,"Historical GitHub npm asset differs from registry");
+            verifyAssetDirectory(directory,published.version,manifest.digest.slice(7));
+        } else {
+            writeFileSync(filename,observed.bytes,{flag:"wx"});
+            verifyPackageContents(directory,published.version);
+        }
+        assert.deepEqual(execFileSync("tar",["-xOzf",filename,"package/README.md"]),
+            execFileSync("git",["show",`${published.source}:README.md`]),"Published npm README differs from immutable source");
+        auditExactPackage(published,observed.bytes,{allowBootstrap:published.version==="1.0.0"});
     } finally { rmSync(directory,{recursive:true,force:true}); }
 }
 
@@ -549,10 +612,30 @@ function auditExactPackage(candidate,bytes,{allowBootstrap=false}={}) {
     }finally{rmSync(directory,{recursive:true,force:true});}
 }
 
+export async function readNpmPackage(version, expectedBytes, {packument=npmPackument,request=fetch} = {}) {
+    const metadata=(await packument())?.versions?.[requireVersion(version)];
+    if(!metadata)return {status:"absent"};
+    assert.equal(metadata.name,packageName);
+    assert.equal(metadata.version,version);
+    if(expectedBytes)assertNpmTarball(expectedBytes,metadata,version);
+    const url=new URL(metadata.dist.tarball);
+    assert.equal(url.origin,npmOrigin);
+    assert.equal(url.pathname,`/${packageName}/-/custom-css-${version}.tgz`);
+    assert.equal(url.search,"");
+    const response=await request(url,{redirect:"error",headers:{"cache-control":"no-cache"},signal:AbortSignal.timeout(20000)});
+    if(response.status===404)return {status:"pending"};
+    assert.equal(response.status,200);
+    const bytes=Buffer.from(await response.arrayBuffer());
+    assertNpmTarball(bytes,metadata,version);
+    return {status:"available",bytes,metadata};
+}
+
 function createRegistryAdapter(plan,directory,expectedManifest) {
     verifyAssetDirectory(directory,plan.version,expectedManifest);
     const target={version:plan.version,source:plan.source};
-    const packageFile=join(directory,`tanguylegazon-custom-css-${plan.version}.tgz`);
+    const packageFile=join(directory,npmFilename(plan.version));
+    const packageBytes=readFileSync(packageFile);
+    const integrity="sha512-"+createHash("sha512").update(packageBytes).digest("base64");
     let oidcPublication=false,audited=false,createdDraftId;
     const exact = candidate => assert.deepEqual(candidate,target,"Release plan changed");
     const readState = async () => createdDraftId === undefined
@@ -565,7 +648,7 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
         if(existing)assert.equal(resolveTag(candidate.version),candidate.source,"Draft tag moved");
     };
     const checkAssets=(row,{allowMissing=false}={})=>{
-        const expected=assetNames(plan.version);
+        const expected=releaseAssetNames(plan.version);
         const actual=row.assets.map(a=>a.name);
         assert.equal(new Set(actual).size,actual.length,"Duplicate release assets");
         assert.ok(actual.every(n=>expected.includes(n)),"Unexpected release assets");
@@ -576,22 +659,23 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
         if(!allowMissing)assert.deepEqual(actual.sort(),expected);
         return expected.filter(n=>!actual.includes(n));
     };
-    async function verifyNpmIfPresent(candidate) {
+    const draftRow = async candidate => {
+        const id=createdDraftId ?? findRelease(candidate.version).id;
+        const row=await observeDraft(id,candidate);
+        draftCheck(row,candidate);
+        checkAssets(row);
+        return row;
+    };
+    async function npmStatus(candidate) {
         exact(candidate);
-        const metadata=(await npmPackument())?.versions?.[candidate.version];
-        if(!metadata)return false;
-        const bytes=readFileSync(packageFile);
-        assertNpmTarball(bytes,metadata,candidate.version);
-        const url=new URL(metadata.dist.tarball);
-        assert.equal(url.origin,npmOrigin);
-        const response=await fetch(url,{redirect:"error",headers:{"cache-control":"no-cache"}});
-        assert.equal(response.status,200);
-        assert.deepEqual(Buffer.from(await response.arrayBuffer()),bytes,"Published npm tarball differs");
+        const observed=await readNpmPackage(candidate.version,packageBytes);
+        if(observed.status!=="available")return observed.status;
+        assert.deepEqual(observed.bytes,packageBytes,"Published npm tarball differs");
         if(!audited) {
-            auditExactPackage(candidate,bytes,{allowBootstrap:candidate.version==="1.0.0"&&!oidcPublication&&process.env.GITHUB_EVENT_NAME==="workflow_dispatch"});
+            auditExactPackage(candidate,packageBytes,{allowBootstrap:candidate.version==="1.0.0"&&!oidcPublication&&process.env.GITHUB_EVENT_NAME==="workflow_dispatch"});
             audited=true;
         }
-        return true;
+        return "verified";
     }
     return {
         readState,
@@ -604,6 +688,7 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
             assert.equal(current.published?.source??null,plan.previousSource,"Published source changed after release planning");
             verifySource(source);
             ensureTagAbsent(version);
+            assert.ok(!(notes ?? "").includes(intentPrefix),"Reserved npm publish-intent marker in release notes");
             const unconfirmed = "GitHub draft creation was not confirmed; check for an existing draft before retrying";
             const response = await releaseRequest(`https://api.github.com${releasesPath}`, {
                 method: "POST",
@@ -635,32 +720,54 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
                 ready: observed => checkAssets(observed, {allowMissing:true}).length === 0,
             });
             draftCheck(verified,candidate);
+            publishIntent(verified.body??"",candidate,integrity);
         },
-        verifyNpmIfPresent,
+        npmStatus,
+        async hasPublishIntent(candidate) {
+            const row=await draftRow(candidate);
+            return publishIntent(row.body??"",candidate,integrity).marked;
+        },
         verifyPublishSource(candidate){exact(candidate);assertNpmPublishSource(candidate.source);},
         async publishNpmNext(candidate){
             exact(candidate);
             const state=await readState();
             assert.equal(releaseStep(state).action,"resume-draft");
             assert.equal(state.npmNext,null,"Do not overwrite an existing next tag");
-            assert.equal(await verifyNpmIfPresent(candidate),false);
+            assert.equal(await npmStatus(candidate),"absent");
             assertNpmPublishSource(candidate.source);
+            const row=await draftRow(candidate);
+            const intent=publishIntent(row.body??"",candidate,integrity);
+            assert.equal(intent.marked,false,"An npm publish was already attempted; do not repeat");
+            const response=await releaseRequest(`https://api.github.com${releasesPath}/${row.id}`,{
+                method:"PATCH",body:JSON.stringify({body:intent.bodyWithIntent}),
+            });
+            assert.equal(response.status,200,"npm publish intent was not confirmed; do not publish");
+            await response.body?.cancel();
+            await observeDraft(row.id,candidate,{ready:observed=>
+                publishIntent(observed.body??"",candidate,integrity).marked});
+            createdDraftId=row.id;
+            // Persist intent before the only publish attempt. If interrupted here,
+            // recovery waits for exact npm bytes; it never sends another publish.
+            if(await npmStatus(candidate)!=="absent")return;
+            const rechecked=await readState();
+            assert.deepEqual(releaseStep(rechecked),releaseStep(state));
+            if(rechecked.npmNext!==null)return;
             oidcPublication=true;
             npm("publish",packageFile,"--access","public","--tag","next","--ignore-scripts","--provenance");
         },
         async verifyNpm(candidate){
-            assert.equal(await verifyNpmIfPresent(candidate),true,"Exact npm version is not yet visible; rerun to resume");
+            await waitForReadback(()=>npmStatus(candidate),status=>status==="verified",
+                "Exact npm bytes are not yet visible; inspect the publish intent before recovery");
         },
         async publishGitHub(candidate){
             exact(candidate);
             verifySource(candidate.source);
-            const row = createdDraftId === undefined
-                ? findRelease(candidate.version) : await observeDraft(createdDraftId, candidate);
-            draftCheck(row,candidate);checkAssets(row);
-            assert.equal(await verifyNpmIfPresent(candidate),true);
+            const row=await draftRow(candidate);
+            assert.equal(await npmStatus(candidate),"verified");
+            const intent=publishIntent(row.body??"",candidate,integrity);
             const response = await releaseRequest(`https://api.github.com${releasesPath}/${row.id}`, {
                 method: "PATCH",
-                body: JSON.stringify({draft: false, make_latest: "true"}),
+                body: JSON.stringify({draft: false, make_latest: "true", body:intent.notes}),
             });
             assert.equal(response.status, 200, `Could not publish GitHub draft ${row.id}`);
             await response.body?.cancel();
@@ -669,11 +776,20 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
         async verifyPublished(candidate){
             exact(candidate);
             const row=findRelease(candidate.version);
-            assert.equal(row.draft,false);
-            assert.equal(row.immutable,true,"GitHub release immutability is not enabled");
+            assertPublishedRelease(row,candidate);
             assert.equal(resolveTag(candidate.version),candidate.source);
-            assert.equal(ghJson(`repos/${repository}/releases/latest`).id,row.id,"GitHub latest has not reached the verified release");
             checkAssets(row);
+            await waitForReadback(()=>ghJson(`repos/${repository}/releases/latest`),latest=>{
+                if(latest.id===row.id){
+                    assertPublishedRelease(latest,candidate);
+                    checkAssets(latest);
+                    return true;
+                }
+                assert.ok(latest.draft===false && latest.immutable===true && latest.tag_name.startsWith("v") &&
+                    stable(latest.tag_name.slice(1)) && semver.lt(latest.tag_name.slice(1),candidate.version),
+                    "Unexpected GitHub latest release");
+                return false;
+            },"GitHub latest has not reached the verified release",{attempts:25,delayMs:5000});
         },
         async promoteNpmLatest(candidate){
             exact(candidate);
@@ -725,4 +841,3 @@ async function cli() {
     }else throw Error("Usage: release.mjs plan|assemble|publish");
 }
 if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) await cli();
-

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { releaseStep, assertNpmTarball, planRelease, packNpm, publishSequence, observeDraft, includeObservedDraft } from "./release.mjs";
+import { releaseStep, assertNpmTarball, planRelease, packNpm, publishSequence, observeDraft, includeObservedDraft, waitForReadback, releaseAssetNames, publishIntent, readNpmPackage, assertPublishedRelease } from "./release.mjs";
 
 const source = "a".repeat(40);
 const nextSource = "b".repeat(40);
@@ -114,7 +114,7 @@ test("npm pack is repeatable and has exact CSS-only inventory",()=>{
 
 function fakeAdapter({failure=null, initial={published,npmLatest:"1.2.3",drafts:[],npmNext:null}}={}) {
     const state=structuredClone(initial), events=[];
-    let npmVersion=state.npmNext,fail=failure;
+    let npmVersion=state.npmNext,fail=failure,marked=false;
     const mutation=(name,action)=> {
         events.push(name);
         action();
@@ -125,9 +125,10 @@ function fakeAdapter({failure=null, initial={published,npmLatest:"1.2.3",drafts:
         async readState(){return structuredClone(state)},
         async createDraft(c){mutation("draft",()=>state.drafts=[{version:c.version,source:c.source}])},
         async verifyDraft(p){assert.equal(state.drafts[0].version,p.version);events.push("verify-draft")},
-        async verifyNpmIfPresent(p){return npmVersion===p.version},
+        async npmStatus(p){return npmVersion===p.version?"verified":"absent"},
+        async hasPublishIntent(){return marked},
         verifyPublishSource(){},
-        async publishNpmNext(p){mutation("npm-next",()=>{npmVersion=p.version;state.npmNext=p.version})},
+        async publishNpmNext(p){assert.equal(marked,false);marked=true;mutation("npm-next",()=>{npmVersion=p.version;state.npmNext=p.version})},
         async verifyNpm(p){assert.equal(npmVersion,p.version);events.push("verify-npm")},
         async publishGitHub(p){mutation("github",()=>{state.published={...p,immutable:true};state.drafts=[]})},
         async verifyPublished(p){assert.equal(state.published.immutable,true);assert.equal(state.published.version,p.version);events.push("verify-github")},
@@ -149,6 +150,116 @@ for(const fault of ["draft","npm-next","github","npm-latest","cleanup"]) test(`l
     assert.equal(adapter.state.npmLatest,"1.3.0");
     assert.equal(adapter.state.npmNext,null);
     for(const action of ["draft","npm-next","github","npm-latest","cleanup"]) assert.equal(adapter.events.filter(x=>x===action).length,1);
+});
+
+
+test("post-write readback tolerates exact stale states without repeating mutations",async()=>{
+    const adapter=fakeAdapter();
+    let stale;
+    for(const action of ["publishGitHub","promoteNpmLatest","removeNpmNext"]){
+        const original=adapter[action];
+        adapter[action]=async p=>{
+            stale=structuredClone(adapter.state);
+            await original(p);
+        };
+    }
+    const originalRead=adapter.readState;
+    adapter.readState=async()=>{
+        if(stale){const result=stale;stale=null;return result;}
+        return originalRead();
+    };
+    const waits=[];
+    assert.equal(await publishSequence(adapter,candidate,{polling:{attempts:3,wait:async ms=>waits.push(ms)}}),"reconciled");
+    assert.equal(waits.length,3);
+    for(const action of ["draft","npm-next","github","npm-latest","cleanup"])
+        assert.equal(adapter.events.filter(x=>x===action).length,1);
+});
+
+test("bounded readback waits only for the expected state",async()=>{
+    let calls=0,waits=0;
+    await assert.rejects(waitForReadback(async()=>++calls,()=>false,"not visible",{attempts:3,wait:async()=>waits++}),/not visible/);
+    assert.equal(calls,3);assert.equal(waits,2);
+    const adapter=fakeAdapter();
+    const original=adapter.promoteNpmLatest;
+    adapter.promoteNpmLatest=async p=>{await original(p);adapter.state.npmNext="4.0.0"};
+    await assert.rejects(publishSequence(adapter,candidate,{polling:{attempts:3,wait:async()=>assert.fail("Unexpected state must halt")}}),/Unexpected npm next/);
+    assert.equal(adapter.events.includes("cleanup"),false);
+});
+
+test("an uncertain npm publish intent always waits, never publishes again",async()=>{
+    for(const status of ["absent","pending"]){
+        const adapter=fakeAdapter({initial:{published,drafts:[draft],npmLatest:"1.2.3",npmNext:null}});
+        adapter.npmStatus=async()=>status;
+        adapter.hasPublishIntent=async()=>true;
+        adapter.verifyNpm=async()=>{throw Error("still processing");};
+        await assert.rejects(publishSequence(adapter),/still processing/);
+        assert.equal(adapter.events.includes("npm-next"),false);
+    }
+});
+
+test("visible npm metadata or next cannot trigger an additional publish",async()=>{
+    for(const initial of [{npmLatest:"1.2.3",npmNext:null},{npmLatest:"1.2.3",npmNext:"1.3.0"}]){
+        const adapter=fakeAdapter({initial:{published,drafts:[draft],...initial}});
+        adapter.npmStatus=async()=>initial.npmNext?"absent":"pending";
+        adapter.verifyNpm=async()=>{throw Error("registry propagation");};
+        await assert.rejects(publishSequence(adapter),/registry propagation/);
+        assert.equal(adapter.events.includes("npm-next"),false);
+    }
+});
+
+test("publish intent binds exact version, source, integrity and preserves notes",()=>{
+    const integrity="sha512-"+createHash("sha512").update("bytes").digest("base64");
+    const plain="## Bug Fixes\n\n- Fix.";
+    const journal=publishIntent(plain,draft,integrity);
+    assert.equal(journal.marked,false);
+    assert.equal(journal.notes,plain);
+    assert.equal(publishIntent(journal.bodyWithIntent,draft,integrity).marked,true);
+    assert.equal(publishIntent(journal.bodyWithIntent,draft,integrity).notes,plain);
+    for(const bad of [{...draft,version:"2.0.0"},{...draft,source}]){
+        assert.throws(()=>publishIntent(journal.bodyWithIntent,bad,integrity),/mismatched/);
+    }
+    assert.throws(()=>publishIntent(journal.bodyWithIntent,draft,"sha512-"+createHash("sha512").update("wrong").digest("base64")),/mismatched/);
+    assert.throws(()=>publishIntent(journal.bodyWithIntent+journal.bodyWithIntent,draft,integrity),/Ambiguous/);
+    assert.throws(()=>publishIntent(journal.bodyWithIntent+"\nextra",draft,integrity),/Ambiguous/);
+});
+
+test("real registry read distinguishes absent metadata, pending binary and exact available bytes",async()=>{
+    const bytes=Buffer.from("verified package");
+    const version="1.0.2";
+    const metadata={name:"@tanguylegazon/custom-css",version,dist:{
+        integrity:"sha512-"+createHash("sha512").update(bytes).digest("base64"),
+        tarball:"https://registry.npmjs.org/@tanguylegazon/custom-css/-/custom-css-1.0.2.tgz",
+    }};
+    let reads=0,downloads=0,waits=0;
+    const read=()=>readNpmPackage(version,bytes,{
+        packument:async()=>({versions:++reads===1?{}:{[version]:metadata}}),
+        request:async(url,options)=>{
+            assert.equal(url.href,metadata.dist.tarball);
+            assert.equal(options.redirect,"error");
+            return ++downloads===1?new Response(null,{status:404}):new Response(bytes);
+        },
+    });
+    const result=await waitForReadback(read,x=>x.status==="available","not visible",{attempts:3,wait:async()=>waits++});
+    assert.deepEqual(result.bytes,bytes);assert.equal(reads,3);assert.equal(downloads,2);assert.equal(waits,2);
+    for(const url of ["https://example.com/custom.css","https://registry.npmjs.org/@tanguylegazon/custom-css/-/other.tgz"]){
+        await assert.rejects(readNpmPackage(version,bytes,{packument:async()=>({versions:{[version]:{...metadata,dist:{...metadata.dist,tarball:url}}}}),request:()=>assert.fail("unexpected URL must not be fetched")}));
+    }
+    await assert.rejects(readNpmPackage(version,bytes,{packument:async()=>({versions:{[version]:metadata}}),request:async()=>new Response("wrong bytes")}),/integrity mismatch/);
+});
+
+test("immutable published release must contain exact identity and no publish intent",()=>{
+    const row={...draftRow,draft:false,immutable:true,body:"## Changes"};
+    assert.doesNotThrow(()=>assertPublishedRelease(row,draft));
+    const integrity="sha512-"+createHash("sha512").update("bytes").digest("base64");
+    assert.throws(()=>assertPublishedRelease({...row,body:publishIntent(row.body,draft,integrity).bodyWithIntent},draft),/publish intent/);
+    for(const change of [{draft:true},{immutable:false},{tag_name:"v2.0.0"},{target_commitish:source}])
+        assert.throws(()=>assertPublishedRelease({...row,...change},draft));
+});
+
+test("future releases have four native assets; exact legacy releases retain six",()=>{
+    assert.deepEqual(releaseAssetNames("1.0.2"),["LICENSE","THIRD-PARTY-LICENSES.md","custom-css.tar.gz","custom.min.css"]);
+    for(const v of ["1.0.0","1.0.1"])assert.equal(releaseAssetNames(v).length,6);
+    assert.equal(releaseAssetNames("2.0.0").length,4);
 });
 
 
