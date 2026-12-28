@@ -1,4 +1,4 @@
-name: Build distribution
+name: Distribution
 
 on:
   workflow_dispatch:
@@ -11,6 +11,7 @@ on:
       - 'catalog.*'
       - 'assets/vendor/microtip/**'
       - 'tools/**'
+      - '.node-version'
       - 'package.json'
       - 'package-lock.json'
       - 'LICENSE'
@@ -48,7 +49,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '26.15.1'
+          node-version-file: .node-version
           cache: npm
 
       - name: Install locked development dependencies

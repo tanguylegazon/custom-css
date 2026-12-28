@@ -76,7 +76,7 @@ python3 -m http.server --bind 127.0.0.1 8000
 
 Open [http://127.0.0.1:8000/catalog.html](http://127.0.0.1:8000/catalog.html).
 
-Using Node.js 26, install the development dependencies and verify the generated palette and catalogue script:
+Using the Node.js version pinned in [`.node-version`](.node-version), install the development dependencies and verify the generated palette and catalogue script:
 
 ```sh
 npm ci --ignore-scripts
