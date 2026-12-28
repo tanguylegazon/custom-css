@@ -590,6 +590,11 @@ export function assertVerifiedProvenance(report,{name=packageName,version,source
     return true;
 }
 
+export function reportVerifiedProvenance(proven) {
+    console.error(proven?"npm registry verified the exact package, tarball and source provenance.":
+        "First owner bootstrap: registry signature and exact tarball verified; no OIDC provenance is claimed.");
+}
+
 function auditExactPackage(candidate,bytes,{allowBootstrap=false}={}) {
     const directory=mkdtempSync(join(tmpdir(),"custom-css-audit-"));
     const env={...process.env};
@@ -607,8 +612,7 @@ function auditExactPackage(candidate,bytes,{allowBootstrap=false}={}) {
         const report=JSON.parse(command("npm",["audit","signatures","--json","--include-attestations","--registry",npmOrigin,
             "--fetch-retries=1","--fetch-timeout=20000"],options));
         const proven=assertVerifiedProvenance(report,{...candidate,bytes,allowBootstrap});
-        console.log(proven?"npm registry verified the exact package, tarball and source provenance.":
-            "First owner bootstrap: registry signature and exact tarball verified; no OIDC provenance is claimed.");
+        reportVerifiedProvenance(proven);
     }finally{rmSync(directory,{recursive:true,force:true});}
 }
 
