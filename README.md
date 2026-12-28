@@ -41,7 +41,7 @@ A CDN reference can use an exact version (for example `@1.0.0`):
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tanguylegazon/custom-css@1.0.0/custom.min.css">
 ```
 
-Replacing the version with `@latest` follows the latest npm release; use an exact version for production.
+The `@latest` alias follows the latest npm release, but CDN caching can delay updates; use an exact version for production.
 The GitHub Release also provides a standalone component catalogue archive (`custom-css.tar.gz`).
 
 ## Usage
