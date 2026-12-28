@@ -445,7 +445,7 @@ export function verifyDistributionWitness(source,witness,{api=ghJson}={}) {
     assert.equal(artifact.digest,witness.digest,"Distribution artifact digest changed");
 }
 
-export async function waitForQuality(source,{api=ghJson,attempts=31,delayMs=10000}={}) {
+export async function waitForQuality(source,{api=ghJson,attempts=121,delayMs=10000}={}) {
     assert.match(source,sourcePattern);
     for(let attempt=0;attempt<attempts;attempt++) {
         const runs=api(`repos/${repository}/actions/workflows/quality.yaml/runs?event=push&branch=main&head_sha=${source}`).workflow_runs

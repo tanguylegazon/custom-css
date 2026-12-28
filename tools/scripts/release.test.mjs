@@ -378,6 +378,12 @@ test("Quality pairing waits only a bounded time and ignores PR results",async()=
     assert.equal(calls,2);
     await assert.rejects(waitForQuality(source,{api:()=>({workflow_runs:[{...quality,status:"completed",conclusion:"failure"}]}),attempts:3,delayMs:0}),/did not pass/);
     await assert.rejects(waitForQuality(source,{api:()=>({workflow_runs:[{...quality,event:"pull_request",status:"completed",conclusion:"success"}]}),attempts:2,delayMs:0}),/has not completed/);
+    calls=0;
+    await assert.rejects(waitForQuality(source,{api:()=>{calls++;return {workflow_runs:[quality]}},delayMs:0}),/has not completed/);
+    assert.equal(calls,121,"Default wait is bounded to 120 ten-second intervals");
+    calls=0;
+    await assert.rejects(waitForQuality(source,{api:()=>{calls++;return {workflow_runs:[{...quality,status:"completed",conclusion:"cancelled"}]}},delayMs:0}),/did not pass/);
+    assert.equal(calls,1,"A completed non-successful Quality run fails immediately");
 });
 
 test("a stale precomputed candidate cannot advance a changed stable release",async()=>{
