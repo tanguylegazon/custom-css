@@ -31,6 +31,7 @@
                 group.dataset.selected = selected;
                 const label = group.querySelector(".theme-current-label");
                 if (label) label.textContent = labels[selected];
+                group.querySelector("summary").setAttribute("aria-label", "Theme: " + labels[selected]);
             });
             buttons.forEach((button) => {
                 button.setAttribute("aria-pressed", String(button.dataset.themeValue === selected));
@@ -43,7 +44,7 @@
                 const theme = button.dataset.themeValue;
                 syncTheme(theme);
                 switchGroup.open = false;
-                switchGroup.querySelector("summary").focus();
+                switchGroup.querySelector("summary").focus({preventScroll: true});
                 try {
                     if (theme === "auto") localStorage.removeItem(storageKey);
                     else localStorage.setItem(storageKey, theme);
@@ -65,7 +66,7 @@
             group.addEventListener("keydown", (event) => {
                 if (event.key === "Escape") {
                     group.open = false;
-                    group.querySelector("summary").focus();
+                    group.querySelector("summary").focus({preventScroll: true});
                 }
             });
         });
@@ -217,8 +218,19 @@
         syncNotifications();
     };
 
+    const setupScrollableCode = () => {
+        const observer = new ResizeObserver(entries => {
+            entries.forEach(({target}) => {
+                if (target.scrollWidth > target.clientWidth) target.setAttribute("tabindex", "0");
+                else target.removeAttribute("tabindex");
+            });
+        });
+        document.querySelectorAll("pre").forEach(element => observer.observe(element));
+    };
+
     setupNavigation();
     setupThemeSwitch();
+    setupScrollableCode();
     setupTonePicker();
     setupNotifications();
     setupTooltips();

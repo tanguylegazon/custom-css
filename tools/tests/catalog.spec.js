@@ -59,6 +59,7 @@ test("loads local styles and switches themes without losing the selection", asyn
         .filter(link => new URL(link.href).origin === location.origin)
         .every(link => link.sheet !== null))).toBe(true);
     await expect(themeSwitch).toHaveAttribute("data-selected", "auto");
+    await expect(themeSwitch.locator("summary")).toHaveAccessibleName("Theme: Auto");
     await expect(page.locator(".theme-switch-button[data-theme-value=auto]")).toHaveAttribute("aria-pressed", "true");
     await expect.poll(background).toBe(automatic);
     await testInfo.attach("catalogue", {
@@ -84,10 +85,12 @@ test("loads local styles and switches themes without losing the selection", asyn
     await themeSwitch.locator(`[data-theme-value="${opposite}"]`).click();
     await expect(root).toHaveAttribute("data-theme", opposite);
     await expect(themeSwitch).toHaveAttribute("data-selected", opposite);
+    await expect(themeSwitch.locator("summary")).toHaveAccessibleName(opposite === "dark" ? "Theme: Dark" : "Theme: Light");
     await expect.poll(background).toBe(explicit);
     await page.reload();
     await expect(root).toHaveAttribute("data-theme", opposite);
     await expect(themeSwitch).toHaveAttribute("data-selected", opposite);
+    await expect(themeSwitch.locator("summary")).toHaveAccessibleName(opposite === "dark" ? "Theme: Dark" : "Theme: Light");
     await expect(themeSwitch.locator(`[data-theme-value="${opposite}"]`)).toHaveAttribute("aria-pressed", "true");
     await expect.poll(background).toBe(explicit);
 
@@ -95,6 +98,7 @@ test("loads local styles and switches themes without losing the selection", asyn
     await themeSwitch.locator("[data-theme-value=auto]").click();
     await expect(root).not.toHaveAttribute("data-theme", /./);
     await expect(themeSwitch).toHaveAttribute("data-selected", "auto");
+    await expect(themeSwitch.locator("summary")).toHaveAccessibleName("Theme: Auto");
     await expect.poll(background).toBe(automatic);
 });
 
@@ -150,6 +154,11 @@ test("local Microtip supports hover, keyboard focus and dynamic targets", async 
     await expect(tooltip).toHaveText(message);
     const id = await tooltip.getAttribute("id");
     await expect(target).toHaveAttribute("aria-describedby", id);
+    await target.evaluate(element => {element.dataset.tooltip = "Updated description";});
+    await expect(tooltip).toHaveText("Updated description");
+    await expect(target).toHaveAttribute("aria-describedby", id);
+    await target.evaluate((element, description) => {element.dataset.tooltip = description;}, message);
+    await expect(tooltip).toHaveText(message);
 
     await tooltip.hover();
     // The target-to-tooltip transition must survive the 300 ms leave grace period.
@@ -281,6 +290,83 @@ test("narrow viewport keeps controls within the page", async ({page}, testInfo) 
         body: await page.screenshot({fullPage: true, animations: "disabled"}),
         contentType: "image/png",
     });
+});
+
+test("sticky theme interactions preserve scroll and restore anchor padding outside the menu", async ({page, browserName}) => {
+    await page.emulateMedia({reducedMotion: "no-preference"});
+    await page.setViewportSize({width: 320, height: 700});
+    const header = page.locator(".catalog-header");
+    const theme = header.locator(".theme-switch");
+    const summary = theme.locator("summary");
+    const root = page.locator("html");
+    const y = () => page.evaluate(() => scrollY);
+    const padding = () => root.evaluate(element => parseFloat(getComputedStyle(element).scrollPaddingBlockStart));
+    const pointer = async target => {
+        const rect = await target.boundingBox();
+        expect(rect).not.toBeNull();
+        await page.mouse.click(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    };
+    await expect(header).toHaveAttribute("data-wrapped", "");
+    await page.evaluate(() => scrollTo({top: 900, behavior: "instant"}));
+    await expect(header).toHaveAttribute("data-scrolled", "");
+    await expect.poll(y).toBe(900);
+    await expect.poll(padding).toBeGreaterThan(0);
+    // Native pointer clicks, not locator clicks that can scroll their target.
+    await pointer(summary);
+    await expect(theme).toHaveJSProperty("open", true);
+    await pointer(theme.locator("[data-theme-value=dark]"));
+    await expect(theme).toHaveJSProperty("open", false);
+    await expect(summary).toBeFocused();
+    await expect(summary).toHaveAccessibleName("Theme: Dark");
+    // Give native smooth scrolling time to start: an immediate scrollY read may still be 900.
+    await page.waitForTimeout(600);
+    await expect.poll(y).toBeCloseTo(900, 0);
+    await expect.poll(padding).toBeGreaterThan(0);
+    // Start the keyboard lane from the genuinely restored trigger focus.
+    await expect(summary).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(theme).toHaveJSProperty("open", true);
+    await expect(summary).toBeFocused();
+    // WebKit supports Alt+Tab for full-control keyboard traversal.
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+    await expect(theme.locator("button").first()).toBeFocused();
+    await expect.poll(padding).toBe(0);
+    await page.waitForTimeout(600);
+    await expect.poll(y).toBeCloseTo(900, 0);
+    await page.keyboard.press("Escape");
+    await expect(summary).toBeFocused();
+    await expect(theme).toHaveJSProperty("open", false);
+    await expect.poll(padding).toBeGreaterThan(0);
+    await page.waitForTimeout(600);
+    await expect.poll(y).toBeCloseTo(900, 0);
+    await pointer(summary);
+    await expect(theme).toHaveJSProperty("open", true);
+    await header.locator(":scope > a:first-child").evaluate(element => element.focus({preventScroll: true}));
+    await expect.poll(padding).toBeGreaterThan(0);
+    await expect.poll(y).toBeCloseTo(900, 0);
+    const anchor = header.locator("nav a").first();
+    const target = page.locator(await anchor.getAttribute("href"));
+    await pointer(anchor);
+    await expect(theme).toHaveJSProperty("open", false);
+    await expect.poll(async () => Math.abs(await target.evaluate(element => element.getBoundingClientRect().top) - await padding())).toBeLessThanOrEqual(1);
+});
+
+test("installation snippet is keyboard-scrollable only while it overflows and footer links stay readable", async ({page}) => {
+    const pre = page.getByRole("region", {name: "Stylesheet installation example"});
+    const footer = page.locator(".catalog-footer");
+    await expect(footer.getByRole("link", {name: "Legal notice and privacy"})).toHaveAttribute("href", "https://tanguy-bonandrini.fr/legal/");
+    await expect(footer.locator("select, .theme-switch")).toHaveCount(0);
+    await page.setViewportSize({width: 320, height: 700});
+    await expect.poll(() => pre.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+    await expect(pre).toHaveAttribute("tabindex", "0");
+    await pre.focus();
+    await expect(pre).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => pre.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
+    await page.setViewportSize({width: 1440, height: 900});
+    await expect.poll(() => pre.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await expect(pre).not.toHaveAttribute("tabindex", /./);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
 });
 
 test("the header retains the theme control at narrow and enlarged sizes", async ({page}) => {
