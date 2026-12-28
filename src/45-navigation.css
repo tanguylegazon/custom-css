@@ -65,7 +65,8 @@
 
     .navbar-bleed.is-ready::before {
         transition: opacity var(--duration-normal) var(--ease-enter),
-                    inset-inline var(--duration-normal) var(--ease-emphasized);
+                    inset-inline-start var(--duration-normal) var(--ease-emphasized),
+                    inset-inline-end var(--duration-normal) var(--ease-emphasized);
     }
 
     .navbar-bleed[data-scrolled] {
@@ -73,7 +74,7 @@
     }
 
     .navbar-bleed[data-scrolled]::before {
-        inset-inline: min(-1px, calc((100% - 100cqi) / 2));
+        inset-inline: calc(50% - 50cqi);
     }
 
     .navbar nav {
