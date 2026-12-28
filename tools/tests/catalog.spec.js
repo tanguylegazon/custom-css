@@ -292,7 +292,7 @@ test("narrow viewport keeps controls within the page", async ({page}, testInfo) 
     });
 });
 
-test("sticky theme interactions preserve scroll and restore anchor padding outside the menu", async ({page}) => {
+test("sticky theme interactions preserve scroll and restore anchor padding outside the menu", async ({page, browserName}) => {
     await page.emulateMedia({reducedMotion: "no-preference"});
     await page.setViewportSize({width: 320, height: 700});
     const header = page.locator(".catalog-header");
@@ -322,9 +322,13 @@ test("sticky theme interactions preserve scroll and restore anchor padding outsi
     await page.waitForTimeout(600);
     await expect.poll(y).toBeCloseTo(900, 0);
     await expect.poll(padding).toBeGreaterThan(0);
-    await pointer(summary);
+    // Start the keyboard lane from the genuinely restored trigger focus.
+    await expect(summary).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(theme).toHaveJSProperty("open", true);
-    await page.keyboard.press("Tab");
+    await expect(summary).toBeFocused();
+    // WebKit supports Alt+Tab for full-control keyboard traversal.
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
     await expect(theme.locator("button").first()).toBeFocused();
     await expect.poll(padding).toBe(0);
     await page.waitForTimeout(600);
