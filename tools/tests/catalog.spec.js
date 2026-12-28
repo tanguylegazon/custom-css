@@ -343,7 +343,8 @@ test("an oversized header scrolls out of view and restores sticky positioning af
         const visible = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
         return !!visible && !document.querySelector(".catalog-header").contains(visible);
     })).toBe(true);
-    await page.evaluate(() => window.scrollTo(0,0));
+    await page.evaluate(() => window.scrollTo({top:0,behavior:"instant"}));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     // Height-only changes must restore sticky behavior even if controls do not resize.
     await page.setViewportSize({width:320,height:900});
     await expect(header).not.toHaveAttribute("data-oversized", "");
@@ -355,7 +356,17 @@ test("an oversized header scrolls out of view and restores sticky positioning af
     await page.setViewportSize({width:390,height:844});
     await expect(header).not.toHaveAttribute("data-oversized", "");
     await expect(header).toHaveCSS("position", "sticky");
-    await page.evaluate(() => window.scrollTo(0,200));
+    // Wait for the normal-font wrapped layout and its ResizeObserver offset to settle.
+    await expect.poll(() => header.evaluate(element => {
+        const height = element.offsetHeight;
+        const minimum = parseFloat(getComputedStyle(element).minBlockSize);
+        const offset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--scroll-offset"));
+        return minimum === 60 && height < 200 && element.hasAttribute("data-wrapped") && offset === height;
+    })).toBe(true);
+    await page.evaluate(() => window.scrollTo({top:0,behavior:"instant"}));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    await page.evaluate(() => window.scrollTo({top:200,behavior:"instant"}));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(200);
     await expect(header).toHaveAttribute("data-scrolled", "");
     await expect.poll(() => header.evaluate(element => element.getBoundingClientRect().top)).toBeCloseTo(0,0);
 });
