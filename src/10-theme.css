@@ -88,8 +88,8 @@
         --color-field-focus: color-mix(in oklab, var(--tone-9) 90%, light-dark(oklch(.35 0 0), oklch(.78 0 0)) 10%);
         --color-text-muted: color-mix(in oklab, var(--tone-11) 12%, light-dark(var(--palette-light-neutral-9), var(--palette-dark-neutral-9)));
         --color-text-subtle: light-dark(
-            color-mix(in oklab, var(--tone-8) 12%, color-mix(in oklab, var(--palette-light-neutral-8) 13.4%, var(--palette-light-neutral-7))),
-            color-mix(in oklab, var(--tone-8) 32%, color-mix(in oklab, var(--palette-dark-neutral-8) 53.3%, var(--palette-dark-neutral-7)))
+            color-mix(in oklab, var(--tone-7) 12%, color-mix(in oklab, var(--palette-light-neutral-7) 23.2%, var(--palette-light-neutral-6))),
+            color-mix(in oklab, var(--tone-7) 32%, color-mix(in oklab, var(--palette-dark-neutral-7) 54.4%, var(--palette-dark-neutral-6)))
         );
         --color-text: var(--tone-12);
         --color-accent-contrast: #fff;
