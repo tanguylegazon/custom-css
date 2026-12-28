@@ -11,6 +11,8 @@ on:
       - 'catalog.*'
       - 'assets/vendor/microtip/**'
       - 'tools/**'
+      - 'package.json'
+      - 'package-lock.json'
       - 'LICENSE'
       - 'THIRD-PARTY-LICENSES.md'
       - '.github/workflows/distribute.yaml'
@@ -48,17 +50,16 @@ jobs:
         with:
           node-version: '26.15.1'
           cache: npm
-          cache-dependency-path: tools/package-lock.json
 
       - name: Install locked development dependencies
-        run: npm --prefix tools ci --ignore-scripts
+        run: npm ci --ignore-scripts
 
       - name: Verify the vendored Microtip distribution
         run: node --test tools/scripts/verify-vendor.test.mjs
 
       - name: Verify the generated palette and catalogue script
         run: |
-          npm --prefix tools run palette:check
+          npm run palette:check
           node --check catalog.js
 
       - name: Test archive integrity
@@ -68,7 +69,7 @@ jobs:
         id: artifact
         run: |
           mkdir "$RUNNER_TEMP/distribution"
-          npm --prefix tools run build -- "$RUNNER_TEMP/distribution/dist"
+          npm run build -- "$RUNNER_TEMP/distribution/dist"
           bash tools/scripts/release-artifact.sh build "$RUNNER_TEMP/distribution" >> "$GITHUB_OUTPUT"
 
       - name: Verify the reproducible archive

@@ -1,5 +1,5 @@
 import test from "node:test";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -117,6 +117,7 @@ for (const [message, expected] of [
     ["fix: remove legacy behavior\n\nBREAKING CHANGE: use explicit container","2.0.0"],
     ["docs: improve explanation",null],
     ["ci: update workflow",null],
+    ["chore: centralize npm package metadata",null],
 ]) test(`official Conventional Commits planner: ${message.split("\n")[0]}`,async()=>{
     const result=await planRelease({cwd,source:nextSource,previous:"1.2.3",previousSource:source,commits:[{hash:nextSource,message}]});
     assert.equal(result?.version??null,expected);
@@ -136,7 +137,15 @@ test("npm pack is repeatable and has exact CSS-only inventory",()=>{
         const a=packNpm({version:"1.0.0",distribution,readme,destination:first});
         const b=packNpm({version:"1.0.0",distribution,readme,destination:second});
         assert.deepEqual(a,b);
-        assert.deepEqual(readFileSync(join(first,a.filename)),readFileSync(join(second,b.filename)));
+        const tarball=join(first,a.filename);
+        assert.deepEqual(readFileSync(tarball),readFileSync(join(second,b.filename)));
+        const {private: sourceOnly, version, type, scripts, devDependencies, ...metadata} =
+            JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+        assert.equal(sourceOnly,true);
+        assert.equal(version,undefined);
+        const extract = file => execFileSync("tar", ["-xOzf",tarball,`package/${file}`]);
+        assert.deepEqual(JSON.parse(extract("package.json")), {...metadata,version:"1.0.0"});
+        assert.deepEqual(extract("README.md"),readFileSync(readme));
     } finally {rmSync(root,{recursive:true,force:true});}
 });
 

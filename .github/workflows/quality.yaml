@@ -29,28 +29,26 @@ jobs:
         with:
           node-version: '26.15.1'
           cache: npm
-          cache-dependency-path: tools/package-lock.json
 
       - name: Install development dependencies
-        run: npm --prefix tools ci --ignore-scripts
+        run: npm ci --ignore-scripts
 
       - name: Verify the vendored Microtip distribution
         run: node --test tools/scripts/verify-vendor.test.mjs
 
       - name: Verify the generated palette and catalogue script
         run: |
-          npm --prefix tools run palette:check
+          npm run palette:check
           node --check catalog.js
 
       - name: Verify release planning, packaging and recovery
         run: node --test tools/scripts/release.test.mjs
 
       - name: Install browser engines
-        working-directory: tools
         run: npm exec -- playwright install --with-deps --only-shell chromium firefox webkit
 
       - name: Test the catalogue
-        run: npm --prefix tools run test:browser
+        run: npm run test:browser
 
       - name: Upload browser report
         if: ${{ !cancelled() }}
@@ -58,7 +56,7 @@ jobs:
         with:
           name: browser-report
           path: |
-            tools/playwright-report/
-            tools/test-results/
+            playwright-report/
+            test-results/
           retention-days: 7
           if-no-files-found: ignore
