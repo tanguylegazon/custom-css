@@ -37,6 +37,11 @@
                     padding-inline var(--duration-normal) var(--ease-emphasized);
     }
 
+    .navbar.floating[data-pinned] {
+        position: fixed;
+        inset-inline: 0;
+    }
+
     .navbar.floating:is([data-oversized], [data-unscrollable]) {
         position: relative;
         inset-block-start: auto;
@@ -101,7 +106,7 @@
         color: var(--color-text);
     }
 
-    /* Focus inside an open sticky menu is already below the viewport's top inset. */
+    /* Focus inside an open floating menu is already below the viewport's top inset. */
     html:has(.navbar.floating .theme-switch[open]:focus-within) {
         scroll-padding-block-start: 0;
     }

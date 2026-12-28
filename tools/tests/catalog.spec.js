@@ -546,6 +546,21 @@ test("the header retains the theme control at narrow and enlarged sizes", async 
     }
 });
 
+test("floating navbars can opt into viewport-fixed positioning", async ({page}) => {
+    const header = page.locator("#fixed-navbar-test");
+    await page.evaluate(() => {
+        const fixture = document.createElement("header");
+        fixture.id = "fixed-navbar-test";
+        fixture.className = "navbar floating";
+        document.body.append(fixture);
+    });
+    await expect(header).toHaveCSS("position", "sticky");
+    await header.evaluate(element => element.setAttribute("data-pinned", ""));
+    await expect(header).toHaveCSS("position", "fixed");
+    await header.evaluate(element => element.setAttribute("data-oversized", ""));
+    await expect(header).toHaveCSS("position", "relative");
+});
+
 test("an oversized header scrolls out of view and restores sticky positioning after resize", async ({page}) => {
     const header = page.locator(".catalog-header");
     await page.setViewportSize({width:320,height:480});

@@ -328,6 +328,8 @@ When the range is zero, set `data-unscrollable` on the navbar, omit
 flow and preserves the browser’s native scrolling gestures.
 Update the state when the document or viewport resizes and when restoring a page.
 
+For a viewport-fixed navbar, set `data-pinned` and reserve its measured block size in the page layout. Use the same height as `--scroll-offset` so focused content can scroll clear of the header. Keep the reservation and the pin active when the page fits. On very short viewports, use `data-oversized` and a zero reservation so the header can scroll out of view. If the surface should react to positive elastic overscroll, use the reported offset for the `data-scrolled` threshold in this mode.
+
 For an edge-to-edge surface with stationary controls, add `navbar-bleed`.
 Place the navbar in a centered foreground track inside a full-width ancestor
 with `container-type: inline-size` (the catalogue uses `body`). Only the glass
