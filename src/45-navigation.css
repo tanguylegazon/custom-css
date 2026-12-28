@@ -37,9 +37,13 @@
                     padding-inline var(--duration-normal) var(--ease-emphasized);
     }
 
-    .navbar.floating[data-oversized] {
+    .navbar.floating:is([data-oversized], [data-unscrollable]) {
         position: relative;
         inset-block-start: auto;
+    }
+
+    html:has(.navbar.floating[data-unscrollable]) {
+        overscroll-behavior-y: none;
     }
 
     .navbar[data-scrolled]:where(:not(.navbar-bleed)) {
