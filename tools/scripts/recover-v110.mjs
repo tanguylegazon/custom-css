@@ -4,6 +4,7 @@ import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {mkdtempSync,readFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
+import {stripVTControlCharacters} from "node:util";
 import {join,resolve} from "node:path";
 import {assertNpmPublishSource,distributionArtifact,packNpm,publishIntent,releaseIdentityPatch,
     verifyDistributionWitness,verifySource,waitForQuality} from "./release.mjs";
@@ -78,7 +79,8 @@ function assertOldFailure(){
     assert.equal(job.name,"publish");
     assert.equal(job.conclusion,"failure");
     assert.equal(job.steps.find(s=>s.name==="Reconcile GitHub and npm releases")?.conclusion,"failure");
-    const log=gh(`repos/${repo}/actions/jobs/${job.id}/logs`);
+    const log=stripVTControlCharacters(execFileSync("gh",["api","--allow-escape-sequences",
+        `repos/${repo}/actions/jobs/${job.id}/logs`],{encoding:"utf8",timeout:30000}));
     assert.ok(log.includes("AssertionError [ERR_ASSERTION]: GitHub draft tag changed"));
     assert.ok(log.includes(placeholder));
     assert.ok(log.includes("at async Object.publishNpmNext"));
