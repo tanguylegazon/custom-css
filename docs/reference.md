@@ -95,7 +95,7 @@ tone classes override only the active tone inputs when needed.
 Form controls also use quieter field tokens for their surface, border, text, placeholder and focus colors.
 
 `--color-text-subtle` is a lower-emphasis role for short, nonessential supplemental or decorative metadata,
-distinct from disabled controls. It targets approximately 45 absolute APCA Lc on `--color-bg` in both
+distinct from disabled controls. It targets approximately 30 absolute APCA Lc on `--color-bg` in both
 color schemes, with a similar perceptual level across all six tones on each equivalent surface. Contrast
 is lower on `--color-surface` and `--color-surface-muted`. The light-mode contrast ratio is below 3:1; APCA also depends on font size and weight. Do not use this
 token for required-readable text, essential information, body text, instructions, labels, interactive links
