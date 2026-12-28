@@ -319,6 +319,15 @@ The library itself remains CSS-only.
 Use `navbar floating` for the scroll-aware header. Add `data-scrolled` when the
 page crosses your threshold, and `is-ready` after setting its initial state to
 enable transitions without animating scroll restoration.
+Measure the document's scroll range from `document.scrollingElement` by
+subtracting `clientHeight` from `scrollHeight`. Clamp the scroll offset to
+that range before checking the threshold so an elastic gesture cannot open
+the surface beyond the page's scroll boundary.
+When the range is zero, set `data-unscrollable` on the navbar, omit
+`data-scrolled`, and use a zero scroll offset. This keeps the navbar in normal
+flow and preserves the browser’s native scrolling gestures.
+Update the state when the document or viewport resizes and when restoring a page.
+
 For an edge-to-edge surface with stationary controls, add `navbar-bleed`.
 Place the navbar in a centered foreground track inside a full-width ancestor
 with `container-type: inline-size` (the catalogue uses `body`). Only the glass

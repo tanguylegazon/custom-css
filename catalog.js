@@ -81,6 +81,7 @@
         const menu = navigation.querySelector("nav");
         const controls = Array.from(navigation.children).filter(element => element !== menu);
         const sections = links.map(link => document.querySelector(link.hash));
+        const scrollingElement = document.scrollingElement;
         let frame;
         let layoutChanged = true;
 
@@ -103,16 +104,20 @@
             }
             const height = navigation.offsetHeight;
             const lineHeight = parseFloat(getComputedStyle(document.body).lineHeight);
-            const oversized = height + lineHeight > document.documentElement.clientHeight;
+            const oversized = height + lineHeight > scrollingElement.clientHeight;
+            const scrollLimit = Math.max(0, scrollingElement.scrollHeight - scrollingElement.clientHeight);
+            const scrollPosition = Math.min(scrollLimit, Math.max(0, scrollY));
+            const unscrollable = scrollLimit === 0;
             navigation.toggleAttribute("data-oversized", oversized);
-            navigation.toggleAttribute("data-scrolled", !oversized && scrollY >= 24);
-            const offset = oversized ? 0 : height;
+            navigation.toggleAttribute("data-unscrollable", unscrollable);
+            navigation.toggleAttribute("data-scrolled", !oversized && scrollPosition >= 24);
+            const offset = oversized || unscrollable ? 0 : height;
             root.style.setProperty("--scroll-offset", offset + "px");
             let active = -1;
             sections.forEach((section, index) => {
                 if (section && section.getBoundingClientRect().top <= offset + 8) active = index;
             });
-            if (scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 2) active = sections.length - 1;
+            if (scrollPosition > 0 && scrollLimit - scrollPosition <= 2) active = sections.length - 1;
             links.forEach((link, index) => {
                 if (index === active) link.setAttribute("aria-current", "location");
                 else link.removeAttribute("aria-current");
@@ -125,7 +130,7 @@
             layoutChanged = true;
             schedule();
         });
-        [navigation, ...controls, ...links, ...sections].filter(Boolean).forEach(element => observer.observe(element));
+        [document.body, navigation, ...controls, ...links, ...sections].filter(Boolean).forEach(element => observer.observe(element));
         window.addEventListener("scroll", schedule, { passive: true });
         window.addEventListener("resize", schedule, { passive: true });
         window.addEventListener("pageshow", schedule);

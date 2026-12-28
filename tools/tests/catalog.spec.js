@@ -343,6 +343,59 @@ test("the glass expands and contracts without moving navbar content", async ({pa
     }
 });
 
+test("elastic offsets respect the document's actual scroll range", async ({page}) => {
+    await page.setViewportSize({width: 390, height: 700});
+    const header = page.locator(".catalog-header");
+    const documentRoot = page.locator("html");
+    const belowHeader = page.locator("main > :not(header), body > footer");
+    const scrollRange = () => documentRoot.evaluate(element => element.scrollHeight - element.clientHeight);
+    const reportElasticOffset = async offset => page.evaluate(async offset => {
+        const descriptor = Object.getOwnPropertyDescriptor(window, "scrollY");
+        Object.defineProperty(window, "scrollY", {configurable: true, value: offset});
+        dispatchEvent(new Event("scroll"));
+        await new Promise(requestAnimationFrame);
+        if (descriptor) Object.defineProperty(window, "scrollY", descriptor);
+        else delete window.scrollY;
+    }, offset);
+
+    for (const element of await belowHeader.all()) {
+        await element.evaluate(node => { node.hidden = true; });
+    }
+    await expect.poll(scrollRange).toBe(0);
+    await expect(header).toHaveAttribute("data-unscrollable", "");
+    await expect(header).toHaveCSS("position", "relative");
+    await expect(documentRoot).toHaveCSS("overscroll-behavior-y", "auto");
+    const foreground = await header.getByRole("link", {name: "Tanguy Bonandrini"}).boundingBox();
+
+    await reportElasticOffset(64);
+    await expect(header).not.toHaveAttribute("data-scrolled", "");
+    expect(await header.getByRole("link", {name: "Tanguy Bonandrini"}).boundingBox()).toEqual(foreground);
+
+    await page.evaluate(() => {
+        const spacer = document.createElement("div");
+        spacer.id = "scroll-range-fixture";
+        document.body.append(spacer);
+        const top = spacer.getBoundingClientRect().top;
+        spacer.style.height = document.scrollingElement.clientHeight - top + 12 + "px";
+    });
+    await expect.poll(scrollRange).toBe(12);
+    await expect(header).not.toHaveAttribute("data-unscrollable", "");
+    await expect(header).toHaveCSS("position", "sticky");
+    await expect(documentRoot).toHaveCSS("overscroll-behavior-y", "auto");
+    await reportElasticOffset(64);
+    await expect(header).not.toHaveAttribute("data-scrolled", "");
+
+    await page.locator("#scroll-range-fixture").evaluate(element => element.remove());
+    for (const element of await belowHeader.all()) {
+        await element.evaluate(node => { node.hidden = false; });
+    }
+    await expect.poll(scrollRange).toBeGreaterThan(24);
+    await reportElasticOffset(-64);
+    await expect(header).not.toHaveAttribute("data-scrolled", "");
+    await page.evaluate(() => scrollTo({top: 32, behavior: "instant"}));
+    await expect(header).toHaveAttribute("data-scrolled", "");
+});
+
 test("sticky theme interactions preserve scroll and restore anchor padding outside the menu", async ({page, browserName}) => {
     await page.emulateMedia({reducedMotion: "no-preference"});
     await page.setViewportSize({width: 320, height: 700});
