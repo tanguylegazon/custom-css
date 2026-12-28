@@ -292,6 +292,57 @@ test("narrow viewport keeps controls within the page", async ({page}, testInfo) 
     });
 });
 
+test("the glass expands and contracts without moving navbar content", async ({page}) => {
+    await page.emulateMedia({reducedMotion: "no-preference"});
+    const header = page.locator(".catalog-header");
+    await expect(header.getByRole("link", {name: "Tanguy Bonandrini"})).toHaveAttribute("href", "https://tanguy-bonandrini.fr/");
+    await expect(page).toHaveTitle("Custom CSS – Tanguy Bonandrini");
+    await expect(header).toHaveClass(/is-ready/);
+
+    for (const width of [320, 1280]) {
+        await page.setViewportSize({width, height: 800});
+        for (const top of [100, 0]) {
+            const frames = await header.evaluate(async (element, top) => {
+                await document.fonts.ready;
+                const frame = () => new Promise(requestAnimationFrame);
+                await frame();
+                await frame();
+                const measure = () => {
+                    const glass = getComputedStyle(element, "::before");
+                    return {
+                        rects: [element, ...element.children].map(node => {
+                            const {x, y, width, height} = node.getBoundingClientRect();
+                            return [x, y, width, height];
+                        }),
+                        inset: parseFloat(glass.insetInlineStart),
+                        transition: parseFloat(glass.transitionDuration),
+                        wrapped: element.hasAttribute("data-wrapped"),
+                        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+                    };
+                };
+                const samples = [measure()];
+                scrollTo({top, behavior: "instant"});
+                const start = performance.now();
+                do {
+                    await frame();
+                    samples.push(measure());
+                } while (performance.now() - start < samples[0].transition * 1000 + 150);
+                return samples;
+            }, top);
+            const first = frames[0];
+            const last = frames.at(-1);
+            for (const sample of frames) {
+                expect(sample.rects).toEqual(first.rects);
+                expect(sample.wrapped).toBe(first.wrapped);
+                expect(sample.overflow).toBeLessThanOrEqual(1);
+            }
+            if (top) expect(Math.abs(last.rects[0][0] + 1 + last.inset)).toBeLessThanOrEqual(1);
+            else expect(last.inset).toBe(-1);
+            expect(frames.some(({inset}) => inset !== first.inset && inset !== last.inset)).toBe(true);
+        }
+    }
+});
+
 test("sticky theme interactions preserve scroll and restore anchor padding outside the menu", async ({page, browserName}) => {
     await page.emulateMedia({reducedMotion: "no-preference"});
     await page.setViewportSize({width: 320, height: 700});

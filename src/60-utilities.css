@@ -60,6 +60,10 @@
         padding-inline-end: 2.4em;
     }
 
+    .footer-actions > .language-control:has(> svg) > select {
+        padding-inline-start: calc(1rem + 1.45em);
+    }
+
     :where(input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"], [type="image"]), textarea, select):is(.small, .sm, .large, .lg) {
         padding-block: calc((var(--control-height) - 1.4em) / 2 - 1px);
     }

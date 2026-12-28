@@ -31,7 +31,7 @@
         text-decoration: none;
     }
 
-    .navbar.is-ready {
+    .navbar.is-ready:where(:not(.navbar-bleed)) {
         transition: inline-size var(--duration-normal) var(--ease-emphasized),
                     margin-inline var(--duration-normal) var(--ease-emphasized),
                     padding-inline var(--duration-normal) var(--ease-emphasized);
@@ -42,7 +42,7 @@
         inset-block-start: auto;
     }
 
-    .navbar[data-scrolled] {
+    .navbar[data-scrolled]:where(:not(.navbar-bleed)) {
         inline-size: var(--navbar-expanded-width, 100%);
         margin-inline: var(--navbar-expanded-margin, 0px);
         padding-inline: var(--navbar-expanded-padding, var(--navbar-padding, 0px));
@@ -61,6 +61,20 @@
 
     .navbar[data-scrolled]::before {
         opacity: 1;
+    }
+
+    .navbar-bleed.is-ready::before {
+        transition: opacity var(--duration-normal) var(--ease-enter),
+                    inset-inline-start var(--duration-normal) var(--ease-emphasized),
+                    inset-inline-end var(--duration-normal) var(--ease-emphasized);
+    }
+
+    .navbar-bleed[data-scrolled] {
+        border-block-end-color: transparent;
+    }
+
+    .navbar-bleed[data-scrolled]::before {
+        inset-inline: calc(50% - 50cqi);
     }
 
     .navbar nav {
