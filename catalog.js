@@ -21,6 +21,7 @@
     const setupThemeSwitch = () => {
         const buttons = Array.from(document.querySelectorAll(".theme-switch-button"));
         const groups = Array.from(document.querySelectorAll(".theme-switch"));
+        const selects = document.querySelectorAll(".theme-switch-native select");
         if (!groups.length || !buttons.length) return;
         const labels = { light: "Light", auto: "Auto", dark: "Dark" };
 
@@ -36,19 +37,26 @@
             buttons.forEach((button) => {
                 button.setAttribute("aria-pressed", String(button.dataset.themeValue === selected));
             });
+            selects.forEach(select => {
+                if (select.value !== selected) select.value = selected;
+            });
         };
 
+        const chooseTheme = theme => {
+            syncTheme(theme);
+            try {
+                if (theme === "auto") localStorage.removeItem(storageKey);
+                else localStorage.setItem(storageKey, theme);
+            } catch (_) {}
+        };
+
+        selects.forEach(select => select.addEventListener("change", () => chooseTheme(select.value)));
         buttons.forEach((button) => {
             button.addEventListener("click", () => {
                 const switchGroup = button.closest(".theme-switch");
-                const theme = button.dataset.themeValue;
-                syncTheme(theme);
+                chooseTheme(button.dataset.themeValue);
                 switchGroup.open = false;
                 switchGroup.querySelector("summary").focus({preventScroll: true});
-                try {
-                    if (theme === "auto") localStorage.removeItem(storageKey);
-                    else localStorage.setItem(storageKey, theme);
-                } catch (_) {}
             });
         });
 

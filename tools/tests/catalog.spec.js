@@ -30,6 +30,33 @@ test.afterEach(async ({page}) => {
     expect(diagnostics.get(page)).toEqual({unexpected: [], errors: [], failed: []});
 });
 
+test.describe("native theme picker", () => {
+    test.use({hasTouch: true, viewport: {width: 900, height: 800}});
+
+    test("exposes text-only theme choices for a primary touch pointer", async ({page}) => {
+        const select = page.getByRole("combobox", {name: "Theme", exact: true});
+        const desktop = page.locator(".theme-switch");
+        const icon = () => select.evaluate(element => getComputedStyle(element.parentElement, "::before").getPropertyValue("mask-image"));
+        await expect(select).toHaveCount(1);
+        await expect(desktop).toBeHidden();
+        await expect(select.locator("option")).toHaveText(["Light", "Auto", "Dark"]);
+        await expect(select.locator("option > *")).toHaveCount(0);
+        const autoIcon = await icon();
+        expect(autoIcon).toContain("data:image/svg+xml");
+
+        await select.focus();
+        await select.selectOption("dark");
+        await expect(select).toBeFocused();
+        await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+        await expect(desktop).toHaveAttribute("data-selected", "dark");
+        expect(await icon()).not.toBe(autoIcon);
+        await page.reload();
+        await expect(select).toHaveValue("dark");
+        await select.selectOption("auto");
+        await expect(page.locator("html")).not.toHaveAttribute("data-theme", /./);
+    });
+});
+
 // Compare settled colors to the specific palette tokens. A browser may
 // serialize an interpolating color differently even before a visible change.
 const expectedBackground = (page, scheme) => page.locator("body").evaluate((element, theme) => {
@@ -48,6 +75,7 @@ test("loads local styles and switches themes without losing the selection", asyn
     await expect(page.locator(".catalog-header > a:first-child")).toHaveAttribute("href", "https://tanguy-bonandrini.fr/");
     const root = page.locator("html");
     const themeSwitch = page.locator(".theme-switch");
+    await expect(page.getByRole("combobox", {name: "Theme", exact: true})).toHaveCount(0);
     const body = page.locator("body");
     const background = () => body.evaluate(element => getComputedStyle(element).backgroundColor);
     const opposite = colorScheme === "dark" ? "light" : "dark";
