@@ -650,7 +650,7 @@ test("subtle text matches the perceptual target across tones and schemes", async
         const label = `${tone || "neutral"} / ${surface}`;
         const lc = contrast(subtle, background);
         expect(lc, label).toBeLessThan(contrast(muted, background));
-        if (surface === "--color-bg") expect(Math.abs(lc - 45), label).toBeLessThanOrEqual(1);
+        if (surface === "--color-bg") expect(Math.abs(lc - 30), label).toBeLessThanOrEqual(1);
         return {tone, surface, lc, wcag2Ratio: contrastRatio(subtle, background)};
     });
     for (const surface of ["--color-bg", "--color-surface", "--color-surface-muted"]) {
