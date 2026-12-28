@@ -13,9 +13,6 @@ body {
 }
 
 .catalog-header {
-    --navbar-expanded-width: 100cqw;
-    --navbar-expanded-margin: calc(50% - 50cqw);
-    --navbar-expanded-padding: max(1.25rem, calc((100cqw - var(--content-width)) / 2));
     border-radius: 0;
 }
 
@@ -34,7 +31,6 @@ body {
 
 .catalog-footer {
     margin-block-start: 2rem;
-    padding-inline: max(1.25rem, calc((100% - var(--content-width)) / 2));
 }
 
 .catalog-footer p {
@@ -46,26 +42,11 @@ body {
     gap: .25rem;
 }
 
-.catalog-footer-links {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: .75rem 1.5rem;
-}
-
-.catalog-footer-links > a {
+.catalog-github {
     display: inline-flex;
     align-items: center;
     gap: .5rem;
     min-block-size: 2.25rem;
-    border-radius: var(--radius-control);
-    color: var(--color-text-muted);
-    text-decoration: none;
-}
-
-.catalog-footer-links > a:is(:hover, :focus-visible) {
-    color: var(--color-text);
 }
 
 .catalog-github svg {

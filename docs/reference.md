@@ -291,6 +291,14 @@ See
 Use `<footer>` for a distinct surface, quiet separator, supporting text and wrapping horizontal content.
 Its width and page alignment remain controlled by the site layout. Use `<strong>` for the primary footer label.
 
+Add `site-footer` to a full-width footer to align content to `--footer-content-width`
+(defaults to `--content-width`) with at least 1rem of space on either side.
+Group related links and controls in a `footer-actions` wrapper. They stay on
+one row when their intrinsic widths and the 1rem gap fit, and wrap when they need
+more room. A native `select.ghost.small` in a `language-control` wrapper can share
+this row. Place an optional decorative SVG before the select and give the select
+an accessible label.
+
 ## Floating navigation
 
 Use `class="floating"` on a header or navigation container for a sticky, raised surface.
@@ -310,6 +318,13 @@ The library itself remains CSS-only.
 Use `navbar floating` for the scroll-aware header. Add `data-scrolled` when the
 page crosses your threshold, and `is-ready` after setting its initial state to
 enable transitions without animating scroll restoration.
+For an edge-to-edge surface with stationary controls, add `navbar-bleed`.
+Place the navbar in a centered foreground track inside a full-width ancestor
+with `container-type: inline-size` (the catalogue uses `body`). Only the glass
+surface expands to the edges of that ancestor. The foreground keeps its normal
+width, spacing and wrap state, including in browsers with classic scrollbars.
+With reduced motion, the surface switches without interpolation.
+
 The optional `--navbar-expanded-width`, `--navbar-expanded-margin` and
 `--navbar-expanded-padding` properties control expansion within your layout.
 Set `data-wrapped` when the combined widths of the brand, navigation, controls and gaps
