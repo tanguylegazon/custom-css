@@ -36,8 +36,60 @@ concurrency:
   queue: max
 
 jobs:
+  recover-v110:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Checkout exact recovery source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+
+      - name: Install locked development dependencies
+        run: npm --prefix tools ci --ignore-scripts --no-audit --no-fund
+
+      - name: Wait for exact signed Quality and distribution
+        id: witness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          witness=$(node tools/scripts/recover-v110.mjs witness)
+          echo "json=$witness" >> "$GITHUB_OUTPUT"
+          jq -er '"run=" + (.runId | tostring)' <<< "$witness" >> "$GITHUB_OUTPUT"
+          jq -er '"artifact=" + (.artifactId | tostring)' <<< "$witness" >> "$GITHUB_OUTPUT"
+
+      - name: Download exact successful distribution
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ steps.witness.outputs.artifact }}
+          run-id: ${{ steps.witness.outputs.run }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          digest-mismatch: error
+          merge-multiple: true
+          path: ${{ runner.temp }}/distribution
+
+      - name: Recover only the confirmed unpublished v1.1.0 draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WITNESS: ${{ steps.witness.outputs.json }}
+        run: node tools/scripts/recover-v110.mjs repair "$RUNNER_TEMP/distribution" "$WITNESS"
+
   plan:
+    needs: recover-v110
     if: >-
+      !cancelled() && (needs.recover-v110.result == 'success' || needs.recover-v110.result == 'skipped') &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && vars.RELEASE_ENABLED == 'true'))
