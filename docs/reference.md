@@ -301,9 +301,12 @@ The optional `--navbar-expanded-width`, `--navbar-expanded-margin` and
 `--navbar-expanded-padding` properties control expansion within your layout.
 Set `data-wrapped` when the combined widths of the brand, navigation, controls and gaps
 exceed the available header width. This moves the navigation to a centered second row.
+Navbars have a minimum block size of 4rem and grow naturally when their contents wrap.
 The first direct child link receives the brand styling. Headers with a navigation reserve a 2rem column gap.
-The catalogue measures the content with a resize observer and moves its theme control to the footer
-before wrapping the navigation. The same control is moved back when there is enough room.
+Keep header controls in the header when navigation wraps. Set `data-oversized` on a floating navbar
+when its measured height leaves less than a line of body text in the viewport. This removes sticky positioning;
+omit `data-scrolled` and use a zero scroll offset while the header is oversized.
+The catalogue updates these states using its resize observer and viewport dimensions.
 Scroll events update the active section without remeasuring the controls.
 
 ## Theme switch

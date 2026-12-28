@@ -19,6 +19,15 @@ body {
     border-radius: 0;
 }
 
+.catalog-header > a:first-child {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+}
+
+.catalog-header[data-wrapped] > .theme-control {
+    margin-inline-start: auto;
+}
+
 .theme-control .theme-switch {
     font-size: .8125rem;
 }

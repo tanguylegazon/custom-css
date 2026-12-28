@@ -270,7 +270,8 @@ test("narrow viewport keeps controls within the page", async ({page}, testInfo) 
         const {viewport, content} = await layout();
         return content - viewport;
     }).toBeLessThanOrEqual(1);
-    await expect(page.locator(".catalog-footer .theme-switch")).toBeVisible();
+    await expect(page.locator(".catalog-header .theme-switch")).toBeVisible();
+    await expect(page.locator(".catalog-footer .theme-switch")).toHaveCount(0);
     const field = page.getByLabel("Small workspace");
     await field.fill("Mobile workspace");
     await expect(field).toHaveValue("Mobile workspace");
@@ -278,6 +279,82 @@ test("narrow viewport keeps controls within the page", async ({page}, testInfo) 
         body: await page.screenshot({fullPage: true, animations: "disabled"}),
         contentType: "image/png",
     });
+});
+
+test("the header retains the theme control at narrow and enlarged sizes", async ({page}) => {
+    const header = page.locator(".catalog-header");
+    const theme = header.locator(".theme-switch");
+    const footer = page.locator(".catalog-footer .theme-switch");
+    const geometry = () => header.evaluate(element => {
+        const rect = node => { const {left, right, top, bottom} = node.getBoundingClientRect(); return {left, right, top, bottom}; };
+        const brand = rect(element.querySelector(":scope > a"));
+        const control = rect(element.querySelector(":scope > .theme-control"));
+        const links = [...element.querySelectorAll("nav a")].map(rect);
+        const outer = rect(element);
+        const menu = rect(element.querySelector(".theme-switch-menu"));
+        const viewport = document.documentElement.clientWidth;
+        const within = box => box.left >= -1 && box.right <= viewport + 1
+            && box.top >= outer.top - 1 && box.bottom <= outer.bottom + 1;
+        const separate = (a,b) => a.right <= b.left + 1 || b.right <= a.left + 1
+            || a.bottom <= b.top + 1 || b.bottom <= a.top + 1;
+        return {height: outer.bottom - outer.top, fits: [brand, control, ...links].every(within),
+            separate: separate(brand,control) && links.every(link => separate(link,brand) && separate(link,control)),
+            wrapped: element.hasAttribute("data-wrapped"),
+            navBelow: links.every(link => link.top >= Math.max(brand.bottom,control.bottom) - 1),
+            menuFits: menu.left >= -1 && menu.right <= viewport + 1,
+        };
+    });
+    for (const [width, enlarged] of [[1440,false],[390,false],[320,false],[320,true],[1440,false]]) {
+        await page.setViewportSize({width,height:900});
+        await page.locator("html").evaluate((root, enlarged) => {
+            if (enlarged) root.style.setProperty("font-size","32px","important");
+            else root.style.removeProperty("font-size");
+        },enlarged);
+        await expect(theme).toBeVisible();
+        await expect(footer).toHaveCount(0);
+        await expect.poll(async () => {
+            const state = await geometry();
+            return state.fits && state.separate && state.height >= (enlarged ? 128 : 64) && state.wrapped === (width < 400) && (!state.wrapped || state.navBelow);
+        }).toBe(true);
+        if (width === 1440) await expect.poll(async () => (await geometry()).height).toBeCloseTo(64,0);
+        await theme.locator("summary").click();
+        await expect(theme).toHaveJSProperty("open",true);
+        await expect.poll(async () => (await geometry()).menuFits).toBe(true);
+        await theme.locator("summary").press("Escape");
+        await expect(theme).toHaveJSProperty("open",false);
+    }
+});
+
+test("an oversized header scrolls out of view and restores sticky positioning after resize", async ({page}) => {
+    const header = page.locator(".catalog-header");
+    await page.setViewportSize({width:320,height:480});
+    await page.locator("html").evaluate(root => root.style.setProperty("font-size","32px","important"));
+    await expect(header).toHaveAttribute("data-oversized", "");
+    await expect(header).toHaveCSS("position", "relative");
+    await expect(header.locator(".theme-switch")).toBeVisible();
+    await expect.poll(() => page.locator("html").evaluate(root => getComputedStyle(root).getPropertyValue("--scroll-offset").trim())).toBe("0px");
+    await page.evaluate(() => window.scrollTo(0,600));
+    await expect.poll(() => header.evaluate(element => element.getBoundingClientRect().bottom)).toBeLessThan(0);
+    await expect(header).not.toHaveAttribute("data-scrolled", "");
+    await expect.poll(() => page.evaluate(() => {
+        const visible = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+        return !!visible && !document.querySelector(".catalog-header").contains(visible);
+    })).toBe(true);
+    await page.evaluate(() => window.scrollTo(0,0));
+    // Height-only changes must restore sticky behavior even if controls do not resize.
+    await page.setViewportSize({width:320,height:900});
+    await expect(header).not.toHaveAttribute("data-oversized", "");
+    await expect(header).toHaveCSS("position", "sticky");
+    await page.setViewportSize({width:320,height:480});
+    await expect(header).toHaveAttribute("data-oversized", "");
+    await expect(header).toHaveCSS("position", "relative");
+    await page.locator("html").evaluate(root => root.style.removeProperty("font-size"));
+    await page.setViewportSize({width:390,height:844});
+    await expect(header).not.toHaveAttribute("data-oversized", "");
+    await expect(header).toHaveCSS("position", "sticky");
+    await page.evaluate(() => window.scrollTo(0,200));
+    await expect(header).toHaveAttribute("data-scrolled", "");
+    await expect.poll(() => header.evaluate(element => element.getBoundingClientRect().top)).toBeCloseTo(0,0);
 });
 
 const rgb = converter("rgb");
