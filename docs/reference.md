@@ -85,11 +85,20 @@ The color system uses:
 
 - default active values in `:root` for the unthemed baseline
 - tone overrides in `src/20-tones.css` for `.note`, `.info`, `.warning`, `.danger`, `.success`
-- semantic component tokens: `--color-surface`, `--color-text`, `--color-text-muted`, `--color-border`, `--color-accent`, `--color-accent-contrast`
+- semantic component tokens: `--color-surface`, `--color-text`, `--color-text-muted`, `--color-text-subtle`, `--color-border`, `--color-accent`, `--color-accent-contrast`
 
 In practice, default components use the `:root` values directly through the semantic `--color-*` tokens, and semantic
 tone classes override only the active tone inputs when needed.
 Form controls also use quieter field tokens for their surface, border, text, placeholder and focus colors.
+
+`--color-text-subtle` is a lower-emphasis role for short, nonessential supplemental or decorative metadata,
+distinct from disabled controls. It targets approximately 45 absolute APCA Lc on `--color-bg` in both
+color schemes, with a similar perceptual level across all six tones on each equivalent surface. Contrast
+is lower on `--color-surface` and `--color-surface-muted`. The light-mode contrast ratio is below 3:1; APCA also depends on font size and weight. Do not use this
+token for required-readable text, essential information, body text, instructions, labels, interactive links
+or meaningful standalone icons.
+See [APCA readability guidance](https://git.apcacontrast.com/documentation/APCA_in_a_Nutshell.html) and
+[WCAG 2.2 contrast](https://www.w3.org/TR/WCAG22/#contrast-minimum). WCAG 3 is a working draft.
 
 Each tone has twelve levels, in light and dark modes. Levels 1–5 are surfaces with shared OKLCH lightness and chroma.
 Levels 6–12 target absolute APCA contrasts of 25, 40, 60, 72, 80, 92 and 100 Lc in light mode,
@@ -301,7 +310,7 @@ The optional `--navbar-expanded-width`, `--navbar-expanded-margin` and
 `--navbar-expanded-padding` properties control expansion within your layout.
 Set `data-wrapped` when the combined widths of the brand, navigation, controls and gaps
 exceed the available header width. This moves the navigation to a centered second row.
-Navbars have a minimum block size of 4rem and grow naturally when their contents wrap.
+Navbars have a minimum block size of 3.75rem (60px at the default root font size) and grow naturally when their contents wrap.
 The first direct child link receives the brand styling. Headers with a navigation reserve a 2rem column gap.
 Keep header controls in the header when navigation wraps. Set `data-oversized` on a floating navbar
 when its measured height leaves less than a line of body text in the viewport. This removes sticky positioning;

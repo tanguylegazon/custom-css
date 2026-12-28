@@ -44,6 +44,8 @@ const expectedBackground = (page, scheme) => page.locator("body").evaluate((elem
 }, scheme);
 
 test("loads local styles and switches themes without losing the selection", async ({page, colorScheme}, testInfo) => {
+    await expect(page).toHaveTitle("Custom CSS – Tanguy Bonandrini");
+    await expect(page.locator(".catalog-header > a:first-child")).toHaveAttribute("href", "https://tanguy-bonandrini.fr/");
     const root = page.locator("html");
     const themeSwitch = page.locator(".theme-switch");
     const body = page.locator("body");
@@ -312,11 +314,12 @@ test("the header retains the theme control at narrow and enlarged sizes", async 
         },enlarged);
         await expect(theme).toBeVisible();
         await expect(footer).toHaveCount(0);
+        await expect(header).toHaveCSS("min-block-size",enlarged ? "120px" : "60px");
         await expect.poll(async () => {
             const state = await geometry();
-            return state.fits && state.separate && state.height >= (enlarged ? 128 : 64) && state.wrapped === (width < 400) && (!state.wrapped || state.navBelow);
+            return state.fits && state.separate && state.height >= (enlarged ? 120 : 60) && state.wrapped === (width < 400) && (!state.wrapped || state.navBelow);
         }).toBe(true);
-        if (width === 1440) await expect.poll(async () => (await geometry()).height).toBeCloseTo(64,0);
+        if (width === 1440) await expect.poll(async () => (await geometry()).height).toBeCloseTo(60,0);
         await theme.locator("summary").click();
         await expect(theme).toHaveJSProperty("open",true);
         await expect.poll(async () => (await geometry()).menuFits).toBe(true);
@@ -363,6 +366,58 @@ const luminance = color => {
     return sRGBtoY([r, g, b].map(channel => Math.max(0, Math.min(255, channel * 255))));
 };
 const contrast = (text, background) => Math.abs(APCAcontrast(luminance(text), luminance(background)));
+
+const relativeLuminance = color => {
+    const {r, g, b} = rgb(color);
+    const linear = [r, g, b].map(value => Math.max(0, Math.min(1, value)))
+        .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+    return .2126 * linear[0] + .7152 * linear[1] + .0722 * linear[2];
+};
+
+const contrastRatio = (text, background) => {
+    const [a, b] = [relativeLuminance(text), relativeLuminance(background)];
+    return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+};
+
+test("subtle text matches the perceptual target across tones and schemes", async ({page, colorScheme}, testInfo) => {
+    const samples = await page.evaluate(() => {
+        const tones = ["", "note", "info", "warning", "danger", "success"];
+        const surfaces = ["--color-bg", "--color-surface", "--color-surface-muted"];
+        const probe = document.createElement("span");
+        probe.hidden = true;
+        probe.style.transitionProperty = "none";
+        document.body.append(probe);
+        const samples = tones.flatMap(tone => {
+            probe.className = tone;
+            return surfaces.map(surface => {
+                probe.style.backgroundColor = `var(${surface})`;
+                const background = getComputedStyle(probe).backgroundColor;
+                probe.style.color = "var(--color-text-muted)";
+                const muted = getComputedStyle(probe).color;
+                probe.style.color = "var(--color-text-subtle)";
+                return {tone, surface, background, muted, subtle: getComputedStyle(probe).color};
+            });
+        });
+        probe.remove();
+        return samples;
+    });
+    expect(samples).toHaveLength(18);
+    const measured = samples.map(({tone, surface, background, muted, subtle}) => {
+        const label = `${tone || "neutral"} / ${surface}`;
+        const lc = contrast(subtle, background);
+        expect(lc, label).toBeLessThan(contrast(muted, background));
+        if (surface === "--color-bg") expect(Math.abs(lc - 45), label).toBeLessThanOrEqual(1);
+        return {tone, surface, lc, wcag2Ratio: contrastRatio(subtle, background)};
+    });
+    for (const surface of ["--color-bg", "--color-surface", "--color-surface-muted"]) {
+        const values = measured.filter(sample => sample.surface === surface).map(sample => sample.lc);
+        expect(Math.max(...values) - Math.min(...values), surface).toBeLessThan(1);
+    }
+    await testInfo.attach(`subtle-text-${colorScheme}`, {
+        body: JSON.stringify(measured, null, 2),
+        contentType: "application/json",
+    });
+});
 
 test("callouts use six accessible tones with static semantics", async ({page}, testInfo) => {
     const examples = page.locator("#callouts");
