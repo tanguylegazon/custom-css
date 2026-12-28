@@ -268,6 +268,14 @@ function releaseRequest(url, options = {}) {
     });
 }
 
+export function releaseIdentityPatch(candidate, body, draft) {
+    return {
+        tag_name: tag(candidate.version), target_commitish: candidate.source,
+        name: tag(candidate.version), draft, prerelease: false, body,
+        ...(draft ? {} : {make_latest: "true"}),
+    };
+}
+
 function assertDraftIdentity(row, candidate, id = row.id) {
     assert.ok(Number.isSafeInteger(id) && id > 0, "Invalid GitHub draft ID");
     assert.equal(row.id, id, "GitHub draft ID changed");
@@ -743,7 +751,7 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
             const intent=publishIntent(row.body??"",candidate,integrity);
             assert.equal(intent.marked,false,"An npm publish was already attempted; do not repeat");
             const response=await releaseRequest(`https://api.github.com${releasesPath}/${row.id}`,{
-                method:"PATCH",body:JSON.stringify({body:intent.bodyWithIntent}),
+                method:"PATCH",body:JSON.stringify(releaseIdentityPatch(candidate,intent.bodyWithIntent,true)),
             });
             assert.equal(response.status,200,"npm publish intent was not confirmed; do not publish");
             await response.body?.cancel();
@@ -771,7 +779,7 @@ function createRegistryAdapter(plan,directory,expectedManifest) {
             const intent=publishIntent(row.body??"",candidate,integrity);
             const response = await releaseRequest(`https://api.github.com${releasesPath}/${row.id}`, {
                 method: "PATCH",
-                body: JSON.stringify({draft: false, make_latest: "true", body:intent.notes}),
+                body: JSON.stringify(releaseIdentityPatch(candidate,intent.notes,false)),
             });
             assert.equal(response.status, 200, `Could not publish GitHub draft ${row.id}`);
             await response.body?.cancel();
