@@ -373,6 +373,21 @@ Opening the menu is native. Theme selection, persistence, Escape and outside-cli
 handling belong to the host site's script; `catalog.js` provides an example.
 Update `data-selected`, `aria-pressed`, the current label and the trigger’s accessible name together.
 Restore keyboard focus to the trigger with `focus({preventScroll: true})` when selecting a theme or closing with Escape.
+
+To enable the native picker for a primary coarse pointer without hover, put both controls inside `.theme-control` and add this sibling before the disclosure:
+
+```html
+<div class="theme-switch-native small">
+    <select aria-label="Theme">
+        <option value="light">Light</option>
+        <option value="auto" selected>Auto</option>
+        <option value="dark">Dark</option>
+    </select>
+</div>
+```
+
+The visible control depends on the primary input capabilities. The native picker uses plain option text and the closed control displays a Heroicons Micro icon based on the selected option. Bind the select's `change` event to the same theme update as the disclosure buttons. Set its `value` whenever the theme changes or is restored, and localize its option text and accessible name together with the desktop labels. The browser manages the native picker's focus and dismissal.
+
 Restore a saved theme in a blocking script before the stylesheets to avoid a theme flash:
 
 ```html

@@ -25,7 +25,7 @@ body {
     margin-inline-start: auto;
 }
 
-.theme-control .theme-switch {
+.theme-control :is(.theme-switch, .theme-switch-native) {
     font-size: .8125rem;
 }
 
