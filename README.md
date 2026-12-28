@@ -34,7 +34,7 @@ Download the stylesheet from the [latest release](https://github.com/tanguylegaz
 and serve it locally. Pin a specific release version for reproducible builds.
 Keep `LICENSE` and `THIRD-PARTY-LICENSES.md` with redistributed files.
 
-Once published to npm, the CSS-only package can be installed with `npm install @tanguylegazon/custom-css`.
+The CSS-only package can be installed with `npm install @tanguylegazon/custom-css`.
 A CDN reference can use an exact version (for example `@1.0.0`):
 
 ```html
@@ -42,7 +42,7 @@ A CDN reference can use an exact version (for example `@1.0.0`):
 ```
 
 Replacing the version with `@latest` follows the latest npm release; use an exact version for production.
-The GitHub Release remains the canonical source for verified downloads.
+The GitHub Release also provides a standalone component catalogue archive (`custom-css.tar.gz`).
 
 ## Usage
 

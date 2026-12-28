@@ -168,7 +168,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && (inputs.mode == 'prepare' ||
       (inputs.mode == 'release' && vars.RELEASE_ENABLED == 'true'))))
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 25
     permissions:
       actions: read
       contents: write
