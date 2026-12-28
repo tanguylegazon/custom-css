@@ -87,6 +87,11 @@
         color: var(--color-text);
     }
 
+    /* Focus inside an open sticky menu is already below the viewport's top inset. */
+    html:has(.navbar.floating .theme-switch[open]:focus-within) {
+        scroll-padding-block-start: 0;
+    }
+
     .navbar .theme-switch {
         --theme-menu-start: auto;
         --theme-menu-end: 0px;

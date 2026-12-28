@@ -23,7 +23,7 @@ The published stylesheet has no runtime dependency, and `node_modules` remains i
 
 The locked tools build into a new output directory using `npm --prefix tools run build -- <directory>`.
 Pull requests and main builds validate the distribution and reproducible archive with read-only permissions.
-The legacy `dist` branch is no longer updated. A separate release workflow prepares versioned assets.
+A separate release workflow prepares versioned assets. The legacy `dist` branch has been retired.
 
 ### Versioned distribution
 
@@ -31,8 +31,10 @@ The release workflow derives a stable version from Conventional Commits: a fix a
 a feature advances the minor, and a breaking change advances the major version. The first release is 1.0.0.
 Only a signed main commit with a successful exact main-push Quality run can be released.
 
-The GitHub draft contains the complete catalogue archive, direct CSS and notices, the exact npm tarball
-and SHA-256 checksums. The CSS and notices are identical across the artifacts. The npm version is first
+The GitHub draft contains the complete catalogue archive, direct CSS, LICENSE and third-party notices.
+The exact npm tarball and SHA-256 checksums are retained internally as verified build artifacts; the
+historical 1.0.0 and 1.0.1 releases also include them as public assets. The CSS and notices are
+identical across the artifacts. The npm version is first
 published under the temporary `next` tag; after the archive, npm integrity, GitHub immutable release and
 GitHub latest are verified, npm latest is advanced and only that same version's `next` tag is removed.
 If either registry is interrupted, the same pending release is resumed before a new version is planned.
@@ -298,6 +300,8 @@ An opaque background remains available without blur support or when reduced tran
 Reserve sufficient scroll padding or anchor margins for the navigation height in your site layout.
 Set `--scroll-offset` to the navigation height, optionally adding the space wanted above anchored content.
 The theme applies it through `scroll-padding-block-start`, so native anchor navigation and smooth scrolling share the same offset.
+When focus is inside an open sticky theme menu, the library temporarily removes this scroll padding
+to avoid moving the page as users navigate its options.
 Links inside `.floating nav` receive a subtle active indicator when marked with `aria-current="location"`.
 The catalogue uses a small scroll observer to mark the visible section with `aria-current="location"`.
 The catalogue also uses this observer to drive its expanding header consistently across browsers.
@@ -326,7 +330,7 @@ The menu radius is capped so a pill-shaped trigger keeps a usable menu.
 
 ```html
 <details class="theme-switch rounded" data-selected="auto">
-    <summary class="theme-switch-summary">
+    <summary class="theme-switch-summary" aria-label="Theme: Auto">
         <span class="theme-current-label">Auto</span>
         <svg class="theme-chevron" viewBox="0 0 16 16" aria-hidden="true">
             <path d="m4 6 4 4 4-4"/>
@@ -342,7 +346,8 @@ The menu radius is capped so a pill-shaped trigger keeps a usable menu.
 
 Opening the menu is native. Theme selection, persistence, Escape and outside-click
 handling belong to the host site's script; `catalog.js` provides an example.
-Update `data-selected`, `aria-pressed` and the current label together.
+Update `data-selected`, `aria-pressed`, the current label and the trigger’s accessible name together.
+Restore keyboard focus to the trigger with `focus({preventScroll: true})` when selecting a theme or closing with Escape.
 Restore a saved theme in a blocking script before the stylesheets to avoid a theme flash:
 
 ```html

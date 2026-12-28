@@ -1,11 +1,11 @@
 {
     "repository": "tanguylegazon/microtip",
-    "sourceCommit": "6b1214dba570ac428fb9c71d1b4994542166cfff",
-    "distributionCommit": "2c1cbd5e05762039ac2a0dec67e4a02e0916294a",
-    "distributionTree": "ca243394fe6745ff0fe6c75bc625e3b98e976d6f",
+    "sourceCommit": "e3f35e4af0bafbdcf03fb3fd13494e5e2a55b0ef",
+    "distributionCommit": "d1658381e47baf5059959fc2ec0a6151100f5af9",
+    "distributionTree": "2b245135c46b613f1fbf394b514223ea047e3303",
     "files": {
         "LICENSE": "cf5b7d7d2d2ed230105cea4015dd142e1d3716cc69928c43b446590ddb6d6840",
         "tooltip.min.css": "c232ea2c82c23fad3efe6fe7f47b7ded29aed335d5f74f7492926d5fb6f8af92",
-        "tooltip.min.js": "b1da9625c2f7022f1183eb7e3527a9d039046e2e2a30a23acbac11dbee6e0a58"
+        "tooltip.min.js": "899a43721da7fd167aa78b1bd84709e42a445f32792879d196f57e826849bd4f"
     }
 }
