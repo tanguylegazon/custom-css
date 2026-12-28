@@ -12,6 +12,7 @@
         gap: 1em;
         flex-wrap: wrap;
         inline-size: 100%;
+        min-block-size: 4rem;
         margin-inline: 0;
         padding: .625em var(--navbar-padding, 0px);
         border: 1px solid transparent;
@@ -34,6 +35,11 @@
         transition: inline-size var(--duration-normal) var(--ease-emphasized),
                     margin-inline var(--duration-normal) var(--ease-emphasized),
                     padding-inline var(--duration-normal) var(--ease-emphasized);
+    }
+
+    .navbar.floating[data-oversized] {
+        position: relative;
+        inset-block-start: auto;
     }
 
     .navbar[data-scrolled] {

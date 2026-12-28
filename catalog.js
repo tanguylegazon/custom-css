@@ -79,8 +79,6 @@
         const links = Array.from(navigation.querySelectorAll('nav a[href^="#"]'));
         const menu = navigation.querySelector("nav");
         const controls = Array.from(navigation.children).filter(element => element !== menu);
-        const themeControl = navigation.querySelector(".theme-control");
-        const footer = document.querySelector(".catalog-footer");
         const sections = links.map(link => document.querySelector(link.hash));
         let frame;
         let layoutChanged = true;
@@ -89,20 +87,12 @@
             const style = getComputedStyle(navigation);
             const menuStyle = getComputedStyle(menu);
             const gap = parseFloat(style.columnGap);
-            const themeWidth = themeControl.getBoundingClientRect().width;
             const menuWidth = links.reduce((width, link) => width + link.getBoundingClientRect().width, 0)
                 + parseFloat(menuStyle.columnGap) * (links.length - 1);
             const requiredWidth = controls.reduce((width, element) => width + element.getBoundingClientRect().width, menuWidth)
                 + gap * controls.length;
             const availableWidth = navigation.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
-            const compact = requiredWidth > availableWidth;
-            const visibleWidth = compact ? requiredWidth - themeWidth - gap : requiredWidth;
-            const themeParent = compact ? footer : navigation;
-            if (themeControl.parentElement !== themeParent) {
-                themeControl.querySelector("details").open = false;
-                themeParent.append(themeControl);
-            }
-            navigation.toggleAttribute("data-wrapped", visibleWidth > availableWidth);
+            navigation.toggleAttribute("data-wrapped", requiredWidth > availableWidth);
         };
         const update = () => {
             frame = null;
@@ -111,11 +101,15 @@
                 updateLayout();
             }
             const height = navigation.offsetHeight;
-            navigation.toggleAttribute("data-scrolled", scrollY >= 24);
-            root.style.setProperty("--scroll-offset", height + "px");
+            const lineHeight = parseFloat(getComputedStyle(document.body).lineHeight);
+            const oversized = height + lineHeight > document.documentElement.clientHeight;
+            navigation.toggleAttribute("data-oversized", oversized);
+            navigation.toggleAttribute("data-scrolled", !oversized && scrollY >= 24);
+            const offset = oversized ? 0 : height;
+            root.style.setProperty("--scroll-offset", offset + "px");
             let active = -1;
             sections.forEach((section, index) => {
-                if (section && section.getBoundingClientRect().top <= height + 8) active = index;
+                if (section && section.getBoundingClientRect().top <= offset + 8) active = index;
             });
             if (scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 2) active = sections.length - 1;
             links.forEach((link, index) => {
@@ -132,6 +126,7 @@
         });
         [navigation, ...controls, ...links, ...sections].filter(Boolean).forEach(element => observer.observe(element));
         window.addEventListener("scroll", schedule, { passive: true });
+        window.addEventListener("resize", schedule, { passive: true });
         window.addEventListener("pageshow", schedule);
         update();
         requestAnimationFrame(() => navigation.classList.add("is-ready"));
