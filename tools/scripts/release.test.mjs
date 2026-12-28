@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { releaseStep, assertNpmTarball, planRelease, packNpm, publishSequence, observeDraft, includeObservedDraft, waitForReadback, releaseAssetNames, publishIntent, readNpmPackage, assertPublishedRelease } from "./release.mjs";
+import { releaseStep, assertNpmTarball, planRelease, packNpm, publishSequence, observeDraft, includeObservedDraft, waitForReadback, releaseAssetNames, publishIntent, readNpmPackage, assertPublishedRelease, releaseIdentityPatch } from "./release.mjs";
 
 const source = "a".repeat(40);
 const nextSource = "b".repeat(40);
@@ -27,6 +27,19 @@ test("provenance diagnostics preserve the single-JSON stdout protocol", () => {
         assert.equal(result.stdout.trim(),'{"action":"no-release"}');
         assert.match(result.stderr,proven?/source provenance\./:/no OIDC provenance is claimed\./);
     }
+});
+
+test("release updates explicitly preserve the reviewed tag and source", () => {
+    const body="Reviewed notes";
+    const identity={tag_name:"v1.3.0",target_commitish:nextSource,name:"v1.3.0",prerelease:false,body};
+    assert.deepEqual(releaseIdentityPatch(candidate,body,true),{...identity,draft:true});
+    assert.deepEqual(releaseIdentityPatch(candidate,body,false),{...identity,draft:false,make_latest:"true"});
+});
+
+test("a placeholder draft response after an update is rejected before npm publication", async () => {
+    await assert.rejects(observeDraft(draftRow.id,candidate,{
+        request:async()=>Response.json({...draftRow,tag_name:"untagged-4457f2f6d1fab564b4ea"}),
+    }),/GitHub draft tag changed/);
 });
 
 test("an exact draft read tolerates a stale list and a delayed asset readback", async () => {
