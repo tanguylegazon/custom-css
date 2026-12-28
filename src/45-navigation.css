@@ -42,10 +42,6 @@
         inset-block-start: auto;
     }
 
-    html:has(.navbar.floating[data-unscrollable]) {
-        overscroll-behavior-y: none;
-    }
-
     .navbar[data-scrolled]:where(:not(.navbar-bleed)) {
         inline-size: var(--navbar-expanded-width, 100%);
         margin-inline: var(--navbar-expanded-margin, 0px);

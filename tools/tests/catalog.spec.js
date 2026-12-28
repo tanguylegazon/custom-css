@@ -364,7 +364,7 @@ test("elastic offsets respect the document's actual scroll range", async ({page}
     await expect.poll(scrollRange).toBe(0);
     await expect(header).toHaveAttribute("data-unscrollable", "");
     await expect(header).toHaveCSS("position", "relative");
-    await expect(documentRoot).toHaveCSS("overscroll-behavior-y", "none");
+    await expect(documentRoot).toHaveCSS("overscroll-behavior-y", "auto");
     const foreground = await header.getByRole("link", {name: "Tanguy Bonandrini"}).boundingBox();
 
     await reportElasticOffset(64);

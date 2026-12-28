@@ -325,7 +325,7 @@ that range before checking the threshold so an elastic gesture cannot open
 the surface beyond the page's scroll boundary.
 When the range is zero, set `data-unscrollable` on the navbar, omit
 `data-scrolled`, and use a zero scroll offset. This keeps the navbar in normal
-flow and suppresses vertical rubber-band scrolling for that viewport.
+flow and preserves the browser’s native scrolling gestures.
 Update the state when the document or viewport resizes and when restoring a page.
 
 For an edge-to-edge surface with stationary controls, add `navbar-bleed`.
