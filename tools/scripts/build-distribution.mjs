@@ -36,7 +36,7 @@ const temporary = mkdtempSync(join(tmpdir(), "custom-css-"));
 try {
     const combined = join(temporary, "custom.css");
     writeFileSync(combined, Buffer.concat(files.map(file => readFileSync(join(root, "src", file)))));
-    const minifier = fileURLToPath(new URL("../node_modules/csso-cli/bin/csso", import.meta.url));
+    const minifier = fileURLToPath(import.meta.resolve("csso-cli/bin/csso"));
     const minified = join(temporary, "custom.min.css");
     const result = spawnSync(process.execPath, [
         minifier, "-i", combined, "-o", minified, "--comments", "first-exclamation",

@@ -14,14 +14,15 @@ For installation and the live catalogue, see the [README](../README.md).
 - `src/45-navigation.css`: Navigation components.
 - `src/50-variants.css`: Text emphasis and component variants.
 - `src/60-utilities.css`: Generic utility classes.
-- `tools/`: Palette generator, report and development dependencies.
+- `package.json` and `package-lock.json`: Package metadata and locked development dependencies.
+- `tools/`: Development scripts, browser tests and their configuration.
 
 The source files are concatenated and minified by GitHub Actions. The generated distribution includes the
 catalogue's HTML, CSS, JavaScript and license notices.
 Development tooling generates or verifies the palette, minifies the stylesheet and builds the catalogue. The npm package contains only the compiled stylesheet, package metadata, README and license notices.
 The published stylesheet has no runtime dependency, and `node_modules` remains ignored.
 
-The locked tools build into a new output directory using `npm --prefix tools run build -- <directory>`.
+The locked tools build into a new output directory using `npm run build -- <directory>`.
 Pull requests and main builds validate the distribution and reproducible archive with read-only permissions.
 A separate release workflow prepares versioned assets. The legacy `dist` branch has been retired.
 
@@ -193,9 +194,9 @@ Fonts use `system-ui` and `ui-monospace`, without named fonts or downloads.
 ### Regenerating the palette
 
 ```sh
-npm --prefix tools ci
-npm --prefix tools run palette
-npm --prefix tools run palette:check
+npm ci --ignore-scripts
+npm run palette
+npm run palette:check
 ```
 
 Edit the hue, chroma and contrast targets in `tools/scripts/palette.mjs`, not the generated CSS.

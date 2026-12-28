@@ -8,8 +8,13 @@ import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import semver from "semver";
 
-export const packageName = "@tanguylegazon/custom-css";
-const repositoryUrl = "https://github.com/tanguylegazon/custom-css.git";
+const sourceManifest = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+export const packageName = sourceManifest.name;
+const repositoryUrl = sourceManifest.repository.url.replace(/^git\+/, "");
+const publishableFields = [
+    "name", "description", "license", "repository", "bugs", "homepage", "keywords",
+    "style", "exports", "sideEffects", "files", "publishConfig",
+];
 const sourcePattern = /^[a-f0-9]{40}$/;
 const conventional = { preset: "conventionalcommits" };
 const stable = value => typeof value === "string" && semver.valid(value) === value && !semver.prerelease(value);
@@ -81,19 +86,10 @@ export function assertNpmTarball(bytes, metadata, expectedVersion) {
 }
 
 export function npmManifest(version) {
-    requireVersion(version);
-    return {
-        name: packageName,
-        version,
-        description: "A CSS foundation for polished web interfaces.",
-        license: "MIT",
-        repository: {type: "git", url: `git+${repositoryUrl}`},
-        style: "custom.min.css",
-        exports: {".": "./custom.min.css", "./custom.min.css": "./custom.min.css"},
-        sideEffects: ["*.css"],
-        files: ["custom.min.css", "THIRD-PARTY-LICENSES.md"],
-        publishConfig: {access: "public"},
-    };
+    assert.equal(sourceManifest.private, true, "The source manifest must be private");
+    assert.equal(sourceManifest.version, undefined, "The release plan supplies the public package version");
+    const metadata = Object.fromEntries(publishableFields.map(field => [field, sourceManifest[field]]));
+    return {...metadata, version: requireVersion(version)};
 }
 
 export function packNpm({ version, distribution, readme, destination }) {
@@ -220,7 +216,7 @@ const repository = "tanguylegazon/custom-css";
 const npmOrigin = "https://registry.npmjs.org";
 const registryUrl = `${npmOrigin}/${encodeURIComponent(packageName)}`;
 const publicAssets = ["LICENSE", "THIRD-PARTY-LICENSES.md", "custom.min.css", "custom-css.tar.gz"].sort();
-const npmFilename = v => `tanguylegazon-custom-css-${requireVersion(v)}.tgz`;
+const npmFilename = v => `${packageName.replace(/^@/, "").replace("/", "-")}-${requireVersion(v)}.tgz`;
 const assetNames = v => [...publicAssets, "SHA256SUMS", npmFilename(v)].sort();
 export const releaseAssetNames = v => ["1.0.0", "1.0.1"].includes(requireVersion(v)) ? assetNames(v) : [...publicAssets];
 const intentPrefix = "<!-- custom-css-release-publish-intent:";

@@ -79,15 +79,14 @@ Open [http://127.0.0.1:8000/catalog.html](http://127.0.0.1:8000/catalog.html).
 Using Node.js 26, install the development dependencies and verify the generated palette and catalogue script:
 
 ```sh
-npm --prefix tools ci
-npm --prefix tools run palette:check
+npm ci --ignore-scripts
+npm run palette:check
 node --check catalog.js
 ```
 
 Run the cross-browser catalogue checks (Chromium, Firefox and WebKit, light and dark):
 
 ```sh
-cd tools
 npm exec -- playwright install chromium firefox webkit
 npm run test:browser
 ```
@@ -95,7 +94,7 @@ npm run test:browser
 The report includes screenshots and local load observations. These checks cover native controls, responsive layout
 and theme switching, including the locally vendored tooltip library.
 
-The distribution workflow builds and verifies the minified stylesheet and catalogue archive. Releases are derived from Conventional Commits and publish the same verified CSS to GitHub and npm.
+The distribution workflow builds and verifies the minified stylesheet and catalogue archive. Releases are derived from Conventional Commits and publish the same verified CSS to GitHub and npm. The root manifest is private and versionless. The release workflow stages a public package with the selected version.
 
 ## License
 

@@ -1,0 +1,54 @@
+{
+    "name": "@tanguylegazon/custom-css",
+    "private": true,
+    "description": "A CSS foundation for polished web interfaces.",
+    "type": "module",
+    "style": "custom.min.css",
+    "exports": {
+        ".": "./custom.min.css",
+        "./custom.min.css": "./custom.min.css"
+    },
+    "sideEffects": [
+        "*.css"
+    ],
+    "files": [
+        "custom.min.css",
+        "THIRD-PARTY-LICENSES.md"
+    ],
+    "keywords": [
+        "css",
+        "design-system",
+        "ui-components",
+        "responsive",
+        "light-mode",
+        "dark-mode",
+        "accessibility"
+    ],
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/tanguylegazon/custom-css.git"
+    },
+    "bugs": {
+        "url": "https://github.com/tanguylegazon/custom-css/issues"
+    },
+    "homepage": "https://tanguy-bonandrini.fr/custom-css/",
+    "license": "MIT",
+    "publishConfig": {
+        "access": "public"
+    },
+    "scripts": {
+        "palette": "node tools/scripts/palette.mjs",
+        "palette:check": "node tools/scripts/palette.mjs --check",
+        "build": "node tools/scripts/build-distribution.mjs",
+        "test:browser": "playwright test --config tools/playwright.config.js"
+    },
+    "devDependencies": {
+        "@playwright/test": "1.66.1",
+        "@semantic-release/commit-analyzer": "14.0.0",
+        "@semantic-release/release-notes-generator": "15.0.1",
+        "apca-w3": "0.1.9",
+        "csso-cli": "4.0.2",
+        "culori": "4.0.2",
+        "semver": "7.8.6"
+    }
+}
