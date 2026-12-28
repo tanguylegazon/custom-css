@@ -1,4 +1,5 @@
 import test from "node:test";
+import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -13,6 +14,20 @@ const draft = {version:"1.3.0",source:nextSource};
 const candidate={...draft,notes:"Changes",previous:"1.2.3",previousSource:source};
 const cwd = new URL("..", import.meta.url).pathname;
 const draftRow = {id: 42, draft: true, prerelease: false, tag_name: "v1.3.0", target_commitish: nextSource};
+
+test("provenance diagnostics preserve the single-JSON stdout protocol", () => {
+    const moduleUrl=new URL("./release.mjs",import.meta.url).href;
+    for(const proven of [true,false]){
+        const script=`import {reportVerifiedProvenance} from ${JSON.stringify(moduleUrl)};
+            reportVerifiedProvenance(${proven});
+            console.log(JSON.stringify({action:"no-release"}));`;
+        const result=spawnSync(process.execPath,["--input-type=module","-e",script],{encoding:"utf8"});
+        assert.ifError(result.error);
+        assert.equal(result.status,0,result.stderr);
+        assert.equal(result.stdout.trim(),'{"action":"no-release"}');
+        assert.match(result.stderr,proven?/source provenance\./:/no OIDC provenance is claimed\./);
+    }
+});
 
 test("an exact draft read tolerates a stale list and a delayed asset readback", async () => {
     const responses = [
