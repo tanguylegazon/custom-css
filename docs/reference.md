@@ -260,6 +260,12 @@ a live region or alert role; add those semantics separately only if the message 
 
 ## Responsive tables
 
+Use `<thead>` for column headings and `<th scope="row">` for individual row headings.
+The first body row below the header has a 2px divider. Other row separators use 1px.
+Both use `--color-border`. Row headings use `--color-surface`.
+Tables use separate borders with zero spacing. Apply custom borders to cells because this
+model ignores borders on rows and row groups and does not merge adjacent cell borders.
+
 Wrap a native table with `.table-scroll` to contain horizontal overflow when its contents need more space.
 The table keeps its existing layout and natural cell wrapping; scrolling depends on the available width,
 not on a viewport breakpoint.
