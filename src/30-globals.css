@@ -120,7 +120,7 @@
     }
 
     :is(th, td) {
-        padding: .65em .8em;
+        padding: .55em .7em;
         border-block-end: 1px solid var(--color-border);
         text-align: start;
     }
