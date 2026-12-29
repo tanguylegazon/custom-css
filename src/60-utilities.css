@@ -34,10 +34,6 @@
         padding: .45em .7em;
     }
 
-    :where(select:not([multiple], [size]), select[size="1"]):is(.small, .sm) {
-        padding-inline-end: 2.4em;
-    }
-
     .large, .lg {
         --control-height: 2.667em;
         font-size: var(--font-size-lg);
@@ -56,7 +52,7 @@
         padding-inline: .85em;
     }
 
-    :where(select:not([multiple], [size]), select[size="1"]):is(.large, .lg) {
+    :where(select:not([multiple]):is(:not([size]), [size="1"])):is(.small, .sm, .large, .lg) {
         padding-inline-end: 2.4em;
     }
 

@@ -42,7 +42,7 @@
         min-block-size: 10em;
     }
 
-    [hidden] {
+    [hidden]:where(:not([hidden="until-found" i])) {
         display: none !important;
     }
 }
