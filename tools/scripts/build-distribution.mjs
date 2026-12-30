@@ -1,8 +1,7 @@
-import {copyFileSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from "node:fs";
-import {tmpdir} from "node:os";
+import {copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from "node:fs";
 import {join, resolve} from "node:path";
 import {fileURLToPath} from "node:url";
-import {spawnSync} from "node:child_process";
+import {transform} from "lightningcss";
 import {verifyVendor, vendorFiles} from "./verify-vendor.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -31,29 +30,15 @@ for (const file of vendorFiles) {
     if (catalogue.split(path).length !== 2) throw new Error("Catalogue must link each verified Microtip file exactly once");
     catalogue = catalogue.replace(path, file);
 }
-const temporary = mkdtempSync(join(tmpdir(), "custom-css-"));
+const input = Buffer.concat(files.map(file => readFileSync(join(root, "src", file))));
+const {code} = transform({filename: "custom.css", code: input, minify: true});
 
-try {
-    const combined = join(temporary, "custom.css");
-    writeFileSync(combined, Buffer.concat(files.map(file => readFileSync(join(root, "src", file)))));
-    const minifier = fileURLToPath(import.meta.resolve("csso-cli/bin/csso"));
-    const minified = join(temporary, "custom.min.css");
-    const result = spawnSync(process.execPath, [
-        minifier, "-i", combined, "-o", minified, "--comments", "first-exclamation",
-    ], {stdio: "inherit"});
-
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error("Stylesheet minification failed");
-
-    mkdirSync(output);
-    copyFileSync(minified, join(output, "custom.min.css"));
-    writeFileSync(join(output, "index.html"), catalogue);
-    for (const file of vendorFiles) {
-        copyFileSync(join(root, "assets/vendor/microtip", file), join(output, file));
-    }
-    for (const file of ["catalog.css", "catalog.js", "navbar-menu.js", "LICENSE", "THIRD-PARTY-LICENSES.md"]) {
-        copyFileSync(join(root, file), join(output, file));
-    }
-} finally {
-    rmSync(temporary, {recursive: true, force: true});
+mkdirSync(output);
+writeFileSync(join(output, "custom.min.css"), code);
+writeFileSync(join(output, "index.html"), catalogue);
+for (const file of vendorFiles) {
+    copyFileSync(join(root, "assets/vendor/microtip", file), join(output, file));
+}
+for (const file of ["catalog.css", "catalog.js", "navbar-menu.js", "LICENSE", "THIRD-PARTY-LICENSES.md"]) {
+    copyFileSync(join(root, file), join(output, file));
 }

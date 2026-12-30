@@ -50,8 +50,8 @@
         "@semantic-release/commit-analyzer": "14.0.0",
         "@semantic-release/release-notes-generator": "15.0.1",
         "apca-w3": "0.1.9",
-        "csso-cli": "4.0.2",
         "culori": "4.0.2",
+        "lightningcss": "1.33.0",
         "semver": "7.8.6"
     }
 }

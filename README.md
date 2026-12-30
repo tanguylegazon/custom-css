@@ -84,15 +84,18 @@ npm run palette:check
 node --check catalog.js
 ```
 
-Run the cross-browser catalogue checks (Chromium, Firefox and WebKit, light and dark):
+Run the cross-browser catalogue checks (Chromium, Firefox and WebKit, light and dark).
+The test server uses a POSIX shell and Python 3. Use Linux, macOS, or WSL on Windows.
 
 ```sh
 npm exec -- playwright install chromium firefox webkit
 npm run test:browser
 ```
 
-The report includes screenshots and local load observations. These checks cover native controls, responsive layout
-and theme switching, including the locally vendored tooltip library.
+The suite builds and serves the distribution catalogue. Use `CATALOGUE_SOURCE=1 npm run test:browser` to serve
+the source catalogue during local development. The report includes screenshots and local load observations.
+The checks cover native controls, responsive layout and theme switching, including the locally vendored tooltip.
+The build minifies CSS with Lightning CSS using its native syntax support and no browser targets.
 
 The distribution workflow builds and verifies the minified stylesheet and catalogue archive. Releases are derived from Conventional Commits and publish the same verified CSS to GitHub and npm. The root manifest is private and versionless. The release workflow stages a public package with the selected version.
 
