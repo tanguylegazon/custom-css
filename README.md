@@ -84,7 +84,8 @@ npm run palette:check
 node --check catalog.js
 ```
 
-Run the cross-browser catalogue checks (Chromium, Firefox and WebKit, light and dark):
+Run the cross-browser catalogue checks (Chromium, Firefox and WebKit, light and dark).
+The test server uses a POSIX shell and Python 3. Use Linux, macOS, or WSL on Windows.
 
 ```sh
 npm exec -- playwright install chromium firefox webkit
