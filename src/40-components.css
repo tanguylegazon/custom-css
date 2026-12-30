@@ -779,27 +779,44 @@
         text-decoration: underline;
     }
 
-    .footer-actions > .language-control {
-        display: inline-grid;
+    :is(.select-with-icon,.language-control,.theme-switch-native,.theme-switch-summary) {
+        --picker-mark-size: 1rem;
+        --picker-inset: .625rem;
+        --picker-label-gap: .3125rem;
+        --picker-chevron-gap: .375rem;
+    }
+
+    :is(.select-with-icon,.language-control,.theme-switch-native) {
+        position: relative;
         align-items: center;
+        min-inline-size: 0;
+        max-inline-size: 100%;
         color: var(--color-text-muted);
     }
 
-    .footer-actions > .language-control > * {
-        grid-area: 1 / 1;
+    :is(.select-with-icon,.language-control) {
+        display: inline-grid;
     }
 
-    .footer-actions .language-control > svg {
-        z-index: 1;
-        inline-size: 1rem;
-        block-size: 1rem;
-        margin-inline-start: .8em;
+    .theme-switch-native::before,
+    :is(.select-with-icon,.language-control) > svg {
+        position: absolute;
+        inset-inline-start: var(--picker-inset);
+        inset-block-start: 50%;
+        translate: 0 -50%;
+        inline-size: var(--picker-mark-size);
+        block-size: var(--picker-mark-size);
         pointer-events: none;
     }
 
-    .floating {
+    .floating,
+    .navbar-menu-slot,
+    .navbar-menu.floating::backdrop {
         --floating-surface: var(--color-surface);
         --floating-filter: none;
+    }
+
+    .floating {
         position: sticky;
         isolation: isolate;
         inset-block-start: .75rem;
@@ -807,7 +824,6 @@
         padding: .625rem 1rem;
         border: 1px solid transparent;
         border-radius: var(--radius-control);
-        color: var(--color-text);
     }
 
     .floating::before {
@@ -819,8 +835,7 @@
         border-radius: inherit;
         background-color: var(--floating-surface);
         backdrop-filter: var(--floating-filter);
-        box-shadow: 0 10px 30px #0000000a,
-                    inset 0 1px 0 #ffffff12;
+        box-shadow: 0 10px 30px #0000000a,inset 0 1px 0#ffffff12;
     }
 
     @supports (animation-timeline: scroll(root)) and (animation-range: 0px 16px) {
@@ -846,6 +861,7 @@
         position: relative;
     }
 
+    .floating,
     .floating nav a[aria-current="location"] {
         color: var(--color-text);
     }
@@ -869,15 +885,19 @@
         transform: scaleX(1);
     }
 
-    @supports (backdrop-filter: blur(12px)) {
-        .floating {
+    @supports (backdrop-filter:blur(12px)) {
+        .floating,
+        .navbar-menu-slot,
+        .navbar-menu.floating::backdrop {
             --floating-surface: color-mix(in oklab, var(--color-surface) 76%, transparent);
             --floating-filter: blur(12px) saturate(140%);
         }
     }
 
-    @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-        .floating {
+    @media (prefers-reduced-transparency:reduce),(forced-colors:active) {
+        .floating,
+        .navbar-menu-slot,
+        .navbar-menu.floating::backdrop {
             --floating-surface: var(--color-surface);
             --floating-filter: none;
         }

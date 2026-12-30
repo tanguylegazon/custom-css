@@ -114,12 +114,13 @@
 
     table {
         width: 100%;
-        border-collapse: collapse;
+        border-collapse: separate;
+        border-spacing: 0;
         font-variant-numeric: tabular-nums;
     }
 
     :is(th, td) {
-        padding: .65em .8em;
+        padding: .55em .7em;
         border-block-end: 1px solid var(--color-border);
         text-align: start;
     }
@@ -127,6 +128,23 @@
     th {
         color: var(--color-text);
         font-weight: 600;
+    }
+
+    th:where([scope="row"]) {
+        background-color: var(--color-surface);
+    }
+
+    :where(thead > tr) > :is(th, td) {
+        border-block-end: 0;
+    }
+
+    :where(thead > tr ~ tr) > :is(th, td) {
+        border-block-start: 1px solid var(--color-border);
+    }
+
+    /* Draw the full divider below spanning headers, skipping empty row groups and templates. */
+    :where(thead ~ tbody:nth-child(1 of tbody:has(> tr)) > tr:first-of-type) > :is(th, td) {
+        border-block-start: 2px solid var(--color-border);
     }
 
     abbr[title] {

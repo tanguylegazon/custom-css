@@ -15,7 +15,7 @@ cd "$scratch/work"
 git commit --allow-empty -qm 'fixture source'
 
 mkdir -p "$scratch/artifact/dist"
-for file in LICENSE THIRD-PARTY-LICENSES.md catalog.css catalog.js custom.min.css index.html tooltip.min.css tooltip.min.js; do
+for file in LICENSE THIRD-PARTY-LICENSES.md catalog.css catalog.js custom.min.css index.html navbar-menu.js tooltip.min.css tooltip.min.js; do
     printf '%s\n' "$file" > "$scratch/artifact/dist/$file"
 done
 metadata=$(bash "$scripts/release-artifact.sh" build "$scratch/artifact")

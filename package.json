@@ -6,13 +6,16 @@
     "style": "custom.min.css",
     "exports": {
         ".": "./custom.min.css",
-        "./custom.min.css": "./custom.min.css"
+        "./custom.min.css": "./custom.min.css",
+        "./navbar-menu.js": "./navbar-menu.js"
     },
     "sideEffects": [
-        "*.css"
+        "*.css",
+        "navbar-menu.js"
     ],
     "files": [
         "custom.min.css",
+        "navbar-menu.js",
         "THIRD-PARTY-LICENSES.md"
     ],
     "keywords": [

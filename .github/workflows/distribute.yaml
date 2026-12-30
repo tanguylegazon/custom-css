@@ -9,6 +9,7 @@ on:
     paths:
       - 'src/*.css'
       - 'catalog.*'
+      - 'navbar-menu.js'
       - 'assets/vendor/microtip/**'
       - 'tools/**'
       - '.node-version'
@@ -62,6 +63,7 @@ jobs:
         run: |
           npm run palette:check
           node --check catalog.js
+          node --check navbar-menu.js
 
       - name: Test archive integrity
         run: bash tools/scripts/release.test.sh

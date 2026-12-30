@@ -60,8 +60,24 @@
         padding-inline-end: 2.4em;
     }
 
-    .footer-actions > .language-control:has(> svg) > select {
-        padding-inline-start: calc(1rem + 1.45em);
+    :is(.select-with-icon,.language-control,.theme-switch-native) > select {
+        field-sizing: content;
+        min-inline-size: 0;
+        min-block-size: max(2.75em,var(--control-height));
+        padding-inline: calc(var(--picker-inset) + var(--picker-mark-size) + var(--picker-label-gap)) calc(var(--picker-inset) + var(--picker-mark-size) + var(--picker-chevron-gap));
+        background-size: var(--picker-mark-size);
+        background-position: right var(--picker-inset) center;
+        font-weight: 400;
+    }
+
+    :is(.select-with-icon,.language-control,.theme-switch-native) > select:dir(rtl) {
+        background-position: left var(--picker-inset) center;
+    }
+
+    @media (forced-colors:active) {
+        :is(.select-with-icon,.language-control,.theme-switch-native) > select {
+            padding-inline-end: var(--picker-inset);
+        }
     }
 
     :where(input:not([type="button"], [type="submit"], [type="reset"], [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"], [type="image"]), textarea, select):is(.small, .sm, .large, .lg) {

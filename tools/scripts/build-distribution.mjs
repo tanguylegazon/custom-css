@@ -51,7 +51,7 @@ try {
     for (const file of vendorFiles) {
         copyFileSync(join(root, "assets/vendor/microtip", file), join(output, file));
     }
-    for (const file of ["catalog.css", "catalog.js", "LICENSE", "THIRD-PARTY-LICENSES.md"]) {
+    for (const file of ["catalog.css", "catalog.js", "navbar-menu.js", "LICENSE", "THIRD-PARTY-LICENSES.md"]) {
         copyFileSync(join(root, file), join(output, file));
     }
 } finally {

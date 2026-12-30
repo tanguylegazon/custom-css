@@ -260,6 +260,13 @@ a live region or alert role; add those semantics separately only if the message 
 
 ## Responsive tables
 
+Use `<thead>` for column headings and `<th scope="row">` for individual row headings.
+The first body row below the header has a 2px divider. Other row separators use 1px.
+Both use `--color-border`. Row headings use `--color-surface`.
+Tables use separate borders with zero spacing. Apply custom borders to cells because this
+model ignores borders on rows, row groups, columns and column groups, and does not merge
+adjacent cell borders.
+
 Wrap a native table with `.table-scroll` to contain horizontal overflow when its contents need more space.
 The table keeps its existing layout and natural cell wrapping; scrolling depends on the available width,
 not on a viewport breakpoint.
@@ -314,7 +321,7 @@ to avoid moving the page as users navigate its options.
 Links inside `.floating nav` receive a subtle active indicator when marked with `aria-current="location"`.
 The catalogue uses a small scroll observer to mark the visible section with `aria-current="location"`.
 The catalogue also uses this observer to drive its expanding header consistently across browsers.
-The library itself remains CSS-only.
+The CSS works independently. The fullscreen menu can opt into the separate navigation module.
 
 Use `navbar floating` for the scroll-aware header. Add `data-scrolled` when the
 page crosses your threshold, and `is-ready` after setting its initial state to
@@ -349,29 +356,28 @@ omit `data-scrolled` and use a zero scroll offset while the header is oversized.
 The catalogue updates these states using its resize observer and viewport dimensions.
 Scroll events update the active section without remeasuring the controls.
 
-## Full-screen navigation
+### Fullscreen mobile menu
 
-Use `dialog.navbar-menu.floating` for an edge-to-edge menu. It shares the
-floating surface and backdrop filter, respects safe areas and scrolls when
-its content exceeds the viewport. Use `navbar-menu-bar` for its top row.
-Place the two empty spans of `navbar-menu-glyph` inside a labelled
-`navbar-menu-button` and hide the drawing from assistive technology.
-The `data-menu-close` attribute gives the drawing its cross shape.
+Load `navbar-menu.js` as an ES module and add `data-navbar-menu` to a
+`navbar floating navbar-bleed` header. The header keeps its brand link,
+and its direct navigation and action elements opt in with
+`data-navbar-menu-content`. Use `navbar-menu-links` on the native `nav`
+and `navbar-menu-actions` for controls at the bottom of the panel.
 
-Use button commands with `commandfor` on supported browsers or call
-`showModal()` and `close()` in the host script. The host chooses its
-breakpoint, supplies content and handles history and navigation.
+Set the burger button’s `aria-controls` to the adjacent native
+`dialog.navbar-menu.floating`. Give that dialog an accessible name and a
+`div.navbar-menu-content` child. The button uses `navbar-menu-button`
+and two decorative spans in `navbar-menu-glyph`. It can supply named
+open and close labels with `data-navbar-open-label` and
+`data-navbar-close-label`. The module can also be imported from
+`@tanguylegazon/custom-css/navbar-menu.js`.
 
-For animated operation, opt in with `data-animated`. Set `data-visible`
-after opening and remove it to start closing. Call `close()` after the
-transition, or immediately when reduced motion disables that transition.
-Mark content with `navbar-menu-motion` for the small vertical movement.
-Keep the dialogue open while fading so modal focus stays contained.
-Restore focus to the opener after dismissal or focus the destination
-after following a same-page link.
-
-A native theme picker inside the dialog displays regardless of input device
-and sizes to the selected option where `field-sizing` is supported.
+The module moves the same header into the open dialog. CSS uses the
+same glass rule for scroll and menu expansion. The reserved height
+follows the header’s DOM position immediately, including with reduced
+motion. Outside the `36rem` breakpoint the header uses its regular
+inline navigation. Sites with only a brand and theme control can keep
+their direct access without loading the module.
 
 ## Theme switch
 
@@ -412,7 +418,7 @@ To enable the native picker for a primary coarse pointer without hover, put both
 </div>
 ```
 
-The visible control depends on the primary input capabilities. The native picker uses plain option text and the closed control displays an icon based on the selected option. The sun and moon use Heroicons Micro, and automatic mode uses an original laptop. It shares the language picker's ghost colors, hover and focus behavior. Bind the select's `change` event to the same theme update as the disclosure buttons. Set its `value` whenever the theme changes or is restored, and localize its option text and accessible name together with the desktop labels. The browser manages the native picker's focus and dismissal.
+The visible control depends on the primary input capabilities. The native picker uses plain option text and the closed control displays a Heroicons Micro icon based on the selected option. Bind the select's `change` event to the same theme update as the disclosure buttons. Set its `value` whenever the theme changes or is restored, and localize its option text and accessible name together with the desktop labels. The browser manages the native picker's focus and dismissal.
 
 Restore a saved theme in a blocking script before the stylesheets to avoid a theme flash:
 

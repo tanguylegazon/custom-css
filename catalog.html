@@ -21,6 +21,7 @@ See THIRD-PARTY-LICENSES.md for details.
         } catch (_) {}
     </script>
     <script src="catalog.js" defer></script>
+    <script type="module" src="navbar-menu.js"></script>
     <link rel="stylesheet" href="src/00-layers.css">
     <link rel="stylesheet" href="src/05-palette.css">
     <link rel="stylesheet" href="src/10-theme.css">
@@ -384,19 +385,6 @@ See THIRD-PARTY-LICENSES.md for details.
         </section>
     </section>
     <hr>
-    <dialog id="catalogue-navigation-dialog" class="navbar-menu floating" aria-label="Catalogue navigation">
-        <div class="navbar-menu-bar">
-            <strong>Catalogue navigation</strong>
-            <button type="button" class="navbar-menu-button" data-menu-close
-                    command="close" commandfor="catalogue-navigation-dialog" aria-label="Close navigation">
-                <span class="navbar-menu-glyph" aria-hidden="true"><span></span><span></span></span>
-            </button>
-        </div>
-        <div class="container">
-            <p>This example uses a native full-screen dialog and the shared floating surface.</p>
-        </div>
-    </dialog>
-
     <section class="panel content-panel" id="in-context">
         <div class="panel-head">
             <div><span class="section-number">03 / IN CONTEXT</span><h2>Better together.</h2></div>
@@ -411,7 +399,6 @@ See THIRD-PARTY-LICENSES.md for details.
                 </select>
             </label>
         </div>
-        <p><button type="button" class="ghost" command="show-modal" commandfor="catalogue-navigation-dialog" aria-haspopup="dialog">Preview full-screen navigation</button></p>
         <div class="content-scene">
             <article class="reading-card">
                 <p class="scene-kicker">PROJECT BRIEF · 04 APRIL</p>
@@ -511,6 +498,25 @@ See THIRD-PARTY-LICENSES.md for details.
         </div>
     </section>
     <hr>
+    <section class="panel" id="mobile-navigation">
+        <h2>Mobile navigation</h2>
+        <p>The menu button appears in a narrow viewport.</p>
+        <header class="navbar floating navbar-bleed" data-navbar-menu>
+            <a href="#mobile-navigation">Example site</a>
+            <nav class="navbar-menu-links" aria-label="Example navigation" data-navbar-menu-content>
+                <a href="#controls">Controls</a>
+                <a href="#installation">Install</a>
+            </nav>
+            <button type="button" class="navbar-menu-button" aria-controls="example-navigation"
+                    aria-haspopup="dialog" aria-expanded="false" aria-label="Open navigation">
+                <span class="navbar-menu-glyph" aria-hidden="true"><span></span><span></span></span>
+            </button>
+        </header>
+        <dialog id="example-navigation" class="navbar-menu floating" aria-label="Example navigation">
+            <div class="navbar-menu-content"></div>
+        </dialog>
+    </section>
+
     <section class="panel" id="installation">
         <div class="panel-head">
             <div><span class="section-number">04 / INSTALLATION</span><h2>One stylesheet to get started.</h2></div>
