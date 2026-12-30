@@ -285,6 +285,11 @@ test("native selection, validation and quantity controls keep their semantics", 
     const visibility = page.getByLabel("Small visibility");
     await visibility.selectOption("Public");
     await expect(visibility).toHaveValue("Public");
+    await visibility.evaluate(select => { select.size = 1; });
+    await expect(visibility).toHaveCSS("appearance", "none");
+    await visibility.evaluate(select => { select.multiple = true; });
+    await expect(visibility).toHaveCSS("appearance", "auto");
+    await expect(visibility).toHaveCSS("background-image", "none");
 
     const notifications = page.locator("#notifications");
     const email = page.locator("#notification-options").getByRole("checkbox", {name: "Email"});
@@ -347,6 +352,10 @@ test("native dialog, popover and disclosure work under the stylesheet", async ({
     await expect(panel.locator("meter").first()).toBeVisible();
     await expect(panel.locator("progress").first()).toHaveJSProperty("position", 0.6);
     await expect(panel.locator("progress").last()).toHaveCSS("animation-name", "none");
+
+    await panel.evaluate(element => element.setAttribute("hidden", "Until-Found"));
+    await expect(panel).not.toHaveCSS("display", "none");
+    await expect(panel).toHaveCSS("content-visibility", "hidden");
 });
 
 test("narrow viewport keeps controls within the page", async ({page}, testInfo) => {
@@ -1012,11 +1021,17 @@ test("native tables scroll only within their available container", async ({page}
     await expect.poll(() => overflow(compact)).toBeLessThanOrEqual(1);
 });
 
-test("table scrolling retains visible keyboard focus in forced colors", async ({page, browserName}) => {
+test("steppers and scrollable tables retain keyboard focus indicators in forced colors", async ({page, browserName}) => {
     test.skip(browserName !== "chromium", "Forced-colors emulation is qualified in Chromium.");
     await page.setViewportSize({width: 320, height: 900});
     await page.emulateMedia({forcedColors: "active"});
     expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
+    await page.getByRole("button", {name: "Decrease Small seats"}).focus();
+    await page.keyboard.press("Tab");
+    const quantity = page.getByLabel("Small seats", {exact: true});
+    await expect(quantity).toBeFocused();
+    await expect(quantity.locator("..")).toHaveCSS("outline-style", "solid");
+
     const wrapper = page.getByRole("region", {name: "Recent deployments"});
     await page.locator("#callouts .callout-variants button").last().focus();
     await page.keyboard.press("Tab");
