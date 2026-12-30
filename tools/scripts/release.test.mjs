@@ -127,15 +127,15 @@ test("official planner uses stable 1.0.0 as first release",async()=>{
     const result=await planRelease({cwd,source,commits:[{hash:source,message:"feat: first package"}]});
     assert.equal(result.version,"1.0.0");
 });
-test("npm pack is repeatable and has exact CSS-only inventory",()=>{
+test("npm pack is repeatable and has exact inventory including the opt-in module",()=>{
     const root=mkdtempSync(join(tmpdir(),"custom-css-release-test-"));
     try {
         const distribution=join(root,"dist"), first=join(root,"first"), second=join(root,"second");
         for(const dir of [distribution,first,second]) mkdirSync(dir);
-        for(const file of ["custom.min.css","LICENSE","THIRD-PARTY-LICENSES.md"]) writeFileSync(join(distribution,file),file==="custom.min.css"?"body{color:black}":"MIT fixture");
+        for(const file of ["custom.min.css","LICENSE","THIRD-PARTY-LICENSES.md","navbar-menu.js"]) writeFileSync(join(distribution,file),file==="custom.min.css"?"body{color:black}":"MIT fixture");
         const readme=join(root,"README.md");writeFileSync(readme,"# Test package\n");
-        const a=packNpm({version:"1.0.0",distribution,readme,destination:first});
-        const b=packNpm({version:"1.0.0",distribution,readme,destination:second});
+        const a=packNpm({version:"1.5.0",distribution,readme,destination:first});
+        const b=packNpm({version:"1.5.0",distribution,readme,destination:second});
         assert.deepEqual(a,b);
         const tarball=join(first,a.filename);
         assert.deepEqual(readFileSync(tarball),readFileSync(join(second,b.filename)));
@@ -144,8 +144,9 @@ test("npm pack is repeatable and has exact CSS-only inventory",()=>{
         assert.equal(sourceOnly,true);
         assert.equal(version,undefined);
         const extract = file => execFileSync("tar", ["-xOzf",tarball,`package/${file}`]);
-        assert.deepEqual(JSON.parse(extract("package.json")), {...metadata,version:"1.0.0"});
+        assert.deepEqual(JSON.parse(extract("package.json")), {...metadata,type,version:"1.5.0"});
         assert.deepEqual(extract("README.md"),readFileSync(readme));
+        assert.deepEqual(extract("navbar-menu.js"),readFileSync(join(distribution,"navbar-menu.js")));
     } finally {rmSync(root,{recursive:true,force:true});}
 });
 
@@ -293,10 +294,11 @@ test("immutable published release must contain exact identity and no publish int
         assert.throws(()=>assertPublishedRelease({...row,...change},draft));
 });
 
-test("future releases have four native assets; exact legacy releases retain six",()=>{
+test("release inventories preserve old assets and add the module from 1.5.0",()=>{
     assert.deepEqual(releaseAssetNames("1.0.2"),["LICENSE","THIRD-PARTY-LICENSES.md","custom-css.tar.gz","custom.min.css"]);
     for(const v of ["1.0.0","1.0.1"])assert.equal(releaseAssetNames(v).length,6);
-    assert.equal(releaseAssetNames("2.0.0").length,4);
+    assert.deepEqual(releaseAssetNames("1.4.3"),releaseAssetNames("1.0.2"));
+    assert.deepEqual(releaseAssetNames("1.5.0"),[...releaseAssetNames("1.4.3"),"navbar-menu.js"]);
 });
 
 

@@ -57,6 +57,56 @@ test.describe("native theme picker", () => {
     });
 });
 
+test.describe("native navbar menu", () => {
+    test.use({hasTouch: true, viewport: {width: 390, height: 752}, reducedMotion: "reduce"});
+
+    test("moves one header into the menu and restores focus without scrolling", async ({page}) => {
+        const example = page.locator("#mobile-navigation");
+        const header = example.locator("header.navbar");
+        const toggle = header.locator(".navbar-menu-button");
+        const menu = example.getByRole("dialog", {name: "Example navigation"});
+        const position = () => page.locator("#installation h2").evaluate(async heading => {
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            return [scrollY, heading.getBoundingClientRect().top];
+        });
+
+        await toggle.scrollIntoViewIfNeeded();
+        await expect(example.locator(".navbar-menu-slot")).toHaveCSS("transition-property", "none");
+        const before = await position();
+        expect(before[0]).toBeGreaterThan(0);
+        const target = await toggle.boundingBox();
+        const glyph = await toggle.locator(".navbar-menu-glyph").boundingBox();
+        expect([target.width, target.height]).toEqual([44, 44]);
+        expect(target.x + target.width / 2).toBeCloseTo(glyph.x + glyph.width / 2);
+        expect(target.y + target.height / 2).toBeCloseTo(glyph.y + glyph.height / 2);
+
+        await toggle.press("Enter");
+        await expect(menu).toBeVisible();
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+        await expect(toggle).toBeFocused();
+        await expect(header).toHaveCount(1);
+        await expect(menu.locator("header.navbar")).toHaveCount(1);
+        expect(await position()).toEqual(before);
+
+        await page.keyboard.press("Escape");
+        await expect(menu).toBeHidden();
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await expect(toggle).toBeFocused();
+        await expect(toggle).toHaveCSS("outline-style", "solid");
+        expect(await position()).toEqual(before);
+
+        await toggle.tap();
+        await expect(menu).toBeVisible();
+        await expect(toggle).toHaveAttribute("aria-expanded", "true");
+        await toggle.tap();
+        await expect(menu).toBeHidden();
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await expect(toggle).toBeFocused();
+        await expect(toggle).toHaveCSS("outline-style", "none");
+        expect(await position()).toEqual(before);
+    });
+});
+
 // Compare settled colors to the specific palette tokens. A browser may
 // serialize an interpolating color differently even before a visible change.
 const expectedBackground = (page, scheme) => page.locator("body").evaluate((element, theme) => {
@@ -235,6 +285,11 @@ test("native selection, validation and quantity controls keep their semantics", 
     const visibility = page.getByLabel("Small visibility");
     await visibility.selectOption("Public");
     await expect(visibility).toHaveValue("Public");
+    await visibility.evaluate(select => { select.size = 1; });
+    await expect(visibility).toHaveCSS("appearance", "none");
+    await visibility.evaluate(select => { select.multiple = true; });
+    await expect(visibility).toHaveCSS("appearance", "auto");
+    await expect(visibility).toHaveCSS("background-image", "none");
 
     const notifications = page.locator("#notifications");
     const email = page.locator("#notification-options").getByRole("checkbox", {name: "Email"});
@@ -297,6 +352,10 @@ test("native dialog, popover and disclosure work under the stylesheet", async ({
     await expect(panel.locator("meter").first()).toBeVisible();
     await expect(panel.locator("progress").first()).toHaveJSProperty("position", 0.6);
     await expect(panel.locator("progress").last()).toHaveCSS("animation-name", "none");
+
+    await panel.evaluate(element => element.setAttribute("hidden", "Until-Found"));
+    await expect(panel).not.toHaveCSS("display", "none");
+    await expect(panel).toHaveCSS("content-visibility", "hidden");
 });
 
 test("narrow viewport keeps controls within the page", async ({page}, testInfo) => {
@@ -962,11 +1021,17 @@ test("native tables scroll only within their available container", async ({page}
     await expect.poll(() => overflow(compact)).toBeLessThanOrEqual(1);
 });
 
-test("table scrolling retains visible keyboard focus in forced colors", async ({page, browserName}) => {
+test("steppers and scrollable tables retain keyboard focus indicators in forced colors", async ({page, browserName}) => {
     test.skip(browserName !== "chromium", "Forced-colors emulation is qualified in Chromium.");
     await page.setViewportSize({width: 320, height: 900});
     await page.emulateMedia({forcedColors: "active"});
     expect(await page.evaluate(() => matchMedia("(forced-colors: active)").matches)).toBe(true);
+    await page.getByRole("button", {name: "Decrease Small seats"}).focus();
+    await page.keyboard.press("Tab");
+    const quantity = page.getByLabel("Small seats", {exact: true});
+    await expect(quantity).toBeFocused();
+    await expect(quantity.locator("..")).toHaveCSS("outline-style", "solid");
+
     const wrapper = page.getByRole("region", {name: "Recent deployments"});
     await page.locator("#callouts .callout-variants button").last().focus();
     await page.keyboard.press("Tab");

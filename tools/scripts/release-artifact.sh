@@ -11,7 +11,7 @@ distribution="$directory/dist"
 
 manifest() {
     local file digest
-    for file in custom.min.css LICENSE THIRD-PARTY-LICENSES.md; do
+    for file in custom.min.css navbar-menu.js LICENSE THIRD-PARTY-LICENSES.md; do
         digest=$(sha256sum "$distribution/$file")
         printf '%s  %s\n' "${digest%% *}" "$file"
     done
@@ -22,7 +22,7 @@ manifest() {
 bundle() {
     tar --format=ustar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
         -C "$distribution" -cf - \
-        LICENSE THIRD-PARTY-LICENSES.md catalog.css catalog.js custom.min.css index.html tooltip.min.css tooltip.min.js \
+        LICENSE THIRD-PARTY-LICENSES.md catalog.css catalog.js custom.min.css index.html navbar-menu.js tooltip.min.css tooltip.min.js \
         | gzip -n
 }
 
@@ -35,7 +35,7 @@ tree=$(bash "$script_dir/distribution-tree.sh" "$distribution")
 case "$mode" in
     build)
         [[ $# == 2 && "$(inventory)" == dist ]]
-        # Deterministic bundle containing exactly the eight distribution files.
+        # Deterministic bundle containing exactly the distribution files.
         bundle > "$directory/custom-css.tar.gz"
         manifest > "$directory/SHA256SUMS"
         digest=$(sha256sum "$directory/SHA256SUMS")

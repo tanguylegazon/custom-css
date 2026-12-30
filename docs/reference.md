@@ -321,7 +321,7 @@ to avoid moving the page as users navigate its options.
 Links inside `.floating nav` receive a subtle active indicator when marked with `aria-current="location"`.
 The catalogue uses a small scroll observer to mark the visible section with `aria-current="location"`.
 The catalogue also uses this observer to drive its expanding header consistently across browsers.
-The library itself remains CSS-only.
+The CSS works independently. The fullscreen menu can opt into the separate navigation module.
 
 Use `navbar floating` for the scroll-aware header. Add `data-scrolled` when the
 page crosses your threshold, and `is-ready` after setting its initial state to
@@ -355,6 +355,29 @@ when its measured height leaves less than a line of body text in the viewport. T
 omit `data-scrolled` and use a zero scroll offset while the header is oversized.
 The catalogue updates these states using its resize observer and viewport dimensions.
 Scroll events update the active section without remeasuring the controls.
+
+### Fullscreen mobile menu
+
+Load `navbar-menu.js` as an ES module and add `data-navbar-menu` to a
+`navbar floating navbar-bleed` header. The header keeps its brand link,
+and its direct navigation and action elements opt in with
+`data-navbar-menu-content`. Use `navbar-menu-links` on the native `nav`
+and `navbar-menu-actions` for controls at the bottom of the panel.
+
+Set the burger button’s `aria-controls` to the adjacent native
+`dialog.navbar-menu.floating`. Give that dialog an accessible name and a
+`div.navbar-menu-content` child. The button uses `navbar-menu-button`
+and two decorative spans in `navbar-menu-glyph`. It can supply named
+open and close labels with `data-navbar-open-label` and
+`data-navbar-close-label`. The module can also be imported from
+`@tanguylegazon/custom-css/navbar-menu.js`.
+
+The module moves the same header into the open dialog. CSS uses the
+same glass rule for scroll and menu expansion. The reserved height
+follows the header’s DOM position immediately, including with reduced
+motion. Outside the `36rem` breakpoint the header uses its regular
+inline navigation. Sites with only a brand and theme control can keep
+their direct access without loading the module.
 
 ## Theme switch
 

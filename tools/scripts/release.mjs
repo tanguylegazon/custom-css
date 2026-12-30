@@ -85,10 +85,23 @@ export function assertNpmTarball(bytes, metadata, expectedVersion) {
     return expected;
 }
 
+// Releases before 1.5.0 retain their original CSS-only inventory.
+const hasNavbarMenu = version => semver.gte(requireVersion(version), "1.5.0");
+const directFiles = version => ["custom.min.css", "LICENSE", "THIRD-PARTY-LICENSES.md",
+    ...(hasNavbarMenu(version) ? ["navbar-menu.js"] : [])];
+
 export function npmManifest(version) {
     assert.equal(sourceManifest.private, true, "The source manifest must be private");
     assert.equal(sourceManifest.version, undefined, "The release plan supplies the public package version");
     const metadata = Object.fromEntries(publishableFields.map(field => [field, sourceManifest[field]]));
+    if (hasNavbarMenu(version)) {
+        metadata.type = sourceManifest.type;
+    } else {
+        metadata.exports = {...sourceManifest.exports};
+        delete metadata.exports["./navbar-menu.js"];
+        metadata.files = metadata.files.filter(name => name !== "navbar-menu.js");
+        metadata.sideEffects = metadata.sideEffects.filter(name => name !== "navbar-menu.js");
+    }
     return {...metadata, version: requireVersion(version)};
 }
 
@@ -96,7 +109,7 @@ export function packNpm({ version, distribution, readme, destination }) {
     requireVersion(version);
     const directory = mkdtempSync(join(tmpdir(), "custom-css-npm-"));
     try {
-        for (const file of ["custom.min.css", "LICENSE", "THIRD-PARTY-LICENSES.md"]) {
+        for (const file of directFiles(version)) {
             copyFileSync(join(distribution, file), join(directory, file));
         }
         copyFileSync(readme, join(directory, "README.md"));
@@ -109,7 +122,7 @@ export function packNpm({ version, distribution, readme, destination }) {
         assert.equal(packed.name, packageName);
         assert.equal(packed.version, version);
         assert.deepEqual(packed.files.map(f => f.path).sort(), [
-            "LICENSE", "README.md", "THIRD-PARTY-LICENSES.md", "custom.min.css", "package.json",
+            ...directFiles(version), "README.md", "package.json",
         ].sort());
         assert.equal(packed.filename, basename(packed.filename), "Unexpected tarball name");
         const tarball = join(destination, packed.filename);
@@ -215,10 +228,10 @@ export async function publishSequence(adapter, candidate = null, {prepareOnly = 
 const repository = "tanguylegazon/custom-css";
 const npmOrigin = "https://registry.npmjs.org";
 const registryUrl = `${npmOrigin}/${encodeURIComponent(packageName)}`;
-const publicAssets = ["LICENSE", "THIRD-PARTY-LICENSES.md", "custom.min.css", "custom-css.tar.gz"].sort();
+const publicAssets = v => [...directFiles(v), "custom-css.tar.gz"].sort();
 const npmFilename = v => `${packageName.replace(/^@/, "").replace("/", "-")}-${requireVersion(v)}.tgz`;
-const assetNames = v => [...publicAssets, "SHA256SUMS", npmFilename(v)].sort();
-export const releaseAssetNames = v => ["1.0.0", "1.0.1"].includes(requireVersion(v)) ? assetNames(v) : [...publicAssets];
+const assetNames = v => [...publicAssets(v), "SHA256SUMS", npmFilename(v)].sort();
+export const releaseAssetNames = v => ["1.0.0", "1.0.1"].includes(requireVersion(v)) ? assetNames(v) : publicAssets(v);
 const intentPrefix = "<!-- custom-css-release-publish-intent:";
 export function publishIntent(body, candidate, integrity) {
     assert.equal(typeof body, "string", "Invalid draft notes");
@@ -500,7 +513,7 @@ export function verifyAssetDirectory(directory, version, expectedManifest) {
 
 export function verifyPackageContents(directory, version) {
     const packageFile = join(directory,npmFilename(version));
-    for(const name of ["custom.min.css","LICENSE","THIRD-PARTY-LICENSES.md"]) {
+    for(const name of directFiles(version)) {
         const bytes=readFileSync(join(directory,name));
         assert.deepEqual(execFileSync("tar",["-xOzf",packageFile,`package/${name}`]),bytes,"GitHub and npm asset bytes differ");
         assert.deepEqual(execFileSync("tar",["-xOzf",join(directory,"custom-css.tar.gz"),name]),bytes,"GitHub catalogue and direct release asset bytes differ");
@@ -513,7 +526,7 @@ export function assembleRelease({plan, existingBuild, destination, readme}) {
     assert.match(source,sourcePattern);
     assert.equal(command("git",["rev-parse","HEAD"]).trim(),source,"Wrong source checkout");
     mkdirSync(destination);
-    for(const name of ["LICENSE","THIRD-PARTY-LICENSES.md","custom.min.css"]) {
+    for(const name of directFiles(version)) {
         copyFileSync(join(existingBuild,"dist",name),join(destination,name));
     }
     copyFileSync(join(existingBuild,"custom-css.tar.gz"),join(destination,"custom-css.tar.gz"));
