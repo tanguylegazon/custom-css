@@ -1,6 +1,8 @@
+import {readFileSync} from "node:fs";
 import {test, expect} from "@playwright/test";
 import {APCAcontrast, sRGBtoY} from "apca-w3";
 import {converter} from "culori";
+import {cataloguePath} from "../playwright.config.js";
 
 const diagnostics = new WeakMap();
 
@@ -23,7 +25,7 @@ test.beforeEach(async ({page, context, baseURL}) => {
         return route.abort();
     });
 
-    await page.goto("/catalog.html");
+    await page.goto(cataloguePath);
 });
 
 test.afterEach(async ({page}) => {
@@ -136,6 +138,14 @@ test("loads local styles and switches themes without losing the selection", asyn
     expect(await page.evaluate(() => [...document.querySelectorAll('link[rel="stylesheet"]')]
         .filter(link => new URL(link.href).origin === location.origin)
         .every(link => link.sheet !== null))).toBe(true);
+    if (cataloguePath === "/index.html") {
+        await expect(page.locator('link[href="custom.min.css"]')).toHaveCount(1);
+        await expect(page.locator('link[rel="stylesheet"][href^="src/"]')).toHaveCount(0);
+        const source = readFileSync(new URL("../../src/00-layers.css", import.meta.url), "utf8");
+        const licence = source.slice(0, source.indexOf("*/") + 2);
+        const distributed = await page.request.get("/custom.min.css");
+        expect((await distributed.text()).startsWith(licence)).toBe(true);
+    }
     await expect(themeSwitch).toHaveAttribute("data-selected", "auto");
     await expect(themeSwitch.locator("summary")).toHaveAccessibleName("Theme: Auto");
     await expect(page.locator(".theme-switch-button[data-theme-value=auto]")).toHaveAttribute("aria-pressed", "true");
@@ -195,7 +205,7 @@ test("automatic theme follows the system while explicit and cross-tab choices re
     // A real second tab changes and clears the preference, triggering native storage events.
     const other = await context.newPage();
     try {
-        await other.goto("/catalog.html");
+        await other.goto(cataloguePath);
         await other.evaluate(theme => localStorage.setItem("catalog-theme", theme), colorScheme);
         await expect(themeSwitch).toHaveAttribute("data-selected", colorScheme);
         await expect.poll(background).toBe(originalColor);
@@ -1144,15 +1154,16 @@ test("table edge fades agree with native geometry in initial LTR and RTL", async
             if (body.split(marker).length !== 2) throw new Error("Missing unique RTL fixture marker");
             await route.fulfill({response, body: body.replace(marker, marker.replace("<div ", '<div dir="rtl" '))});
         };
-        await page.route("**/catalog.html", handler);
-        try { await page.goto(url); } finally { await page.unroute("**/catalog.html", handler); }
+        const matchesCatalogue = url => url.pathname === cataloguePath;
+        await page.route(matchesCatalogue, handler);
+        try { await page.goto(url); } finally { await page.unroute(matchesCatalogue, handler); }
     };
 
     for (const direction of ["ltr", "rtl"]) {
         await page.setViewportSize({width: 320, height: 900});
         await page.emulateMedia({reducedMotion: "no-preference"});
-        if (direction === "rtl") await initialRTL("/catalog.html");
-        else await page.goto("/catalog.html");
+        if (direction === "rtl") await initialRTL(cataloguePath);
+        else await page.goto(cataloguePath);
         const wide = page.locator("#tables").getByRole("region", {name: "Recent deployments"});
         await expect(wide).toHaveCSS("direction", direction);
         expect(await page.evaluate(() => CSS.supports("animation-timeline", "scroll(nearest inline)") && CSS.supports("animation-range", "1px 2px"))).toBe(true);
